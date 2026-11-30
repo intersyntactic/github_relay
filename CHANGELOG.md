@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- **Breaking:** now requires is_docking_station_api `^0.12.0`,
+  is_conversation_vocabulary `^0.2.1`, is_relay `^0.9.0` and checked_json
+  `^0.4.2`. `AddressInExternalSystem` comes from
+  the vocabulary, not the api; the wire is unchanged.
+
 ## 0.10.1
 
 - `pubspec.lock` is committed, so intersyntactic/infra can check a
