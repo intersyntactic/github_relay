@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- **Breaking:** now requires is_docking_station_api `^0.14.0`,
+  is_conversation_vocabulary `^0.3.0` and is_relay `^0.10.0`. The
+  translator still replies only through `RepliesUnderWebAddress`, so its
+  entries are readable by any reader; the wire is unchanged.
+
 ## 0.11.0
 
 - **Breaking:** now requires is_docking_station_api `^0.12.0`,

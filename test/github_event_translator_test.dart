@@ -91,7 +91,13 @@ Map<String, Object?> opened(
 };
 
 bool admits(ReplyEndpoint endpoint, String origin, String path) =>
-    endpoint.admitsAddress(Origin.parse(origin)!, WebPath.parse(path)!);
+    switch (endpoint) {
+      WebReplyEndpoint() => endpoint.admitsAddress(
+        Origin.parse(origin)!,
+        WebPath.parse(path)!,
+      ),
+      RepliesThroughDriverToAddress() => false,
+    };
 
 void main() {
   test('a new comment is said in its issue, inside its repository', () {
