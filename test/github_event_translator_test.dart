@@ -336,6 +336,10 @@ void main() {
     test('neither, or a visibility it does not know, is not known', () {
       expect(kindWith({}), ConversationKind.notKnown);
       expect(kindWith({'visibility': 'secret-ish'}), ConversationKind.notKnown);
+      expect(
+        kindWith({'private': false, 'visibility': 'secret-ish'}),
+        ConversationKind.notKnown,
+      );
     });
   });
 

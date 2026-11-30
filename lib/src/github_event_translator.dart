@@ -164,6 +164,17 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
 
 /// What a new issue, pull request or comment says, read from a delivery's
 /// body.
+/// A repository's `visibility`, each case named as GitHub spells it.
+enum _RepositoryVisibility {
+  public,
+  private,
+  internal;
+
+  /// The visibility GitHub calls [name], or null for one it has added since.
+  static _RepositoryVisibility? parse(String name) =>
+      _RepositoryVisibility.values.asNameMap()[name];
+}
+
 final class _GitHubSaid {
   const _GitHubSaid._({
     required this.repository,
@@ -251,11 +262,15 @@ final class _GitHubSaid {
     repo.stringOrNull('visibility'),
     repo.booleanOrNull('private'),
   )) {
-    ('public', _) => ConversationKind.publicChannel,
-    ('private' || 'internal', _) => ConversationKind.privateChannel,
+    (final named?, _) => switch (_RepositoryVisibility.parse(named)) {
+      _RepositoryVisibility.public => ConversationKind.publicChannel,
+      _RepositoryVisibility.private ||
+      _RepositoryVisibility.internal => ConversationKind.privateChannel,
+      null => ConversationKind.notKnown,
+    },
     (null, false) => ConversationKind.publicChannel,
     (null, true) => ConversationKind.privateChannel,
-    _ => ConversationKind.notKnown,
+    (null, null) => ConversationKind.notKnown,
   };
 
   static GitHubUserId? _author(JsonObject written) =>
