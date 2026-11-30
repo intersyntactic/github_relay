@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0
+
+- **Breaking:** now requires is_docking_station_api `^0.15.0` and is_relay
+  `^0.11.0`. The relay wire is unchanged, and the translator reads no
+  admissions, so no code changed.
+- A repository's `visibility` is parsed into a closed set, not compared as a
+  string. Behaviour is unchanged.
+
 ## 0.12.0
 
 - **Breaking:** now requires is_docking_station_api `^0.14.0`,
