@@ -181,10 +181,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "8f104bcd353b99abc8bb159bfa43828a9f0a2a4f0ed815f5ba94ec3bfef4c86b"
+      sha256: fd9903e90a012defa263cd4c606780df0a2b02a9ce0e4b746bb0c0e599e0f3a9
       url: "https://pub.dev"
     source: hosted
-    version: "0.14.0"
+    version: "0.15.0"
   is_logbook_client:
     dependency: "direct dev"
     description:
@@ -205,10 +205,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_relay
-      sha256: "3cd5537267d3dbef5a350ce794991a70b5f8d1ec8ba751d879651e43b0c96902"
+      sha256: "04b3408045df2e493fc20f4ec33a81dbb3c239b87ccf0b7c0978d71ab70c0acb"
       url: "https://pub.dev"
     source: hosted
-    version: "0.10.0"
+    version: "0.11.0"
   is_shapes:
     dependency: "direct main"
     description:
