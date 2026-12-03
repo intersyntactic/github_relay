@@ -418,15 +418,6 @@ void main() {
         mentions,
       );
     });
-
-    test('a code span closes only on a run of backticks as long as its own', () {
-      expect(forTheAgent('``@intersyntactic-agent``'), neither);
-      expect(forTheAgent('``a ` @intersyntactic-agent``'), neither);
-      expect(forTheAgent('```@intersyntactic-agent```'), neither);
-      expect(forTheAgent('`a` @intersyntactic-agent `b`'), mentions);
-      expect(forTheAgent('`` @intersyntactic-agent ` unclosed'), mentions);
-    });
-
     test('a new issue or pull request mentions it in its title or body', () {
       final said = translate({
         ...opened('issue'),

@@ -38,12 +38,10 @@ final class GitHubAppSlug {
   );
 
   /// [text] without fenced blocks, code spans and `>` quoted lines, where
-  /// an `@name` is shown or quoted rather than said. A code span opens with a
-  /// run of backticks and closes with a run of the same length, as GitHub
-  /// renders it, so ``` ``@name`` ``` is code, not two empty spans.
+  /// an `@name` is shown or quoted rather than said.
   static String _withoutCodeOrQuotes(String text) => text
       .replaceAll(RegExp(r'^\s*(```|~~~)[\s\S]*?^\s*\1', multiLine: true), ' ')
-      .replaceAll(RegExp(r'(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)'), ' ')
+      .replaceAll(RegExp(r'`[^`\n]*`'), ' ')
       .replaceAll(RegExp(r'^\s*>.*$', multiLine: true), ' ');
 
   @override
