@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- **Breaking:** now requires is_relay `^0.14.0`, which is on
+  is_logbook_client `^0.6.0`. Only ranges changed.
+- is_logbook_client is no longer a dependency: the tests take `Kind` from
+  is_logbook_format and `ObjectId` from is_content_id.
+
 ## 0.15.0
 
 - **Breaking:** now requires is_docking_station_api `^0.18.0`, is_relay
