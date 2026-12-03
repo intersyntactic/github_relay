@@ -50,6 +50,8 @@ String describe(TranslatedEvent event) => switch (event) {
     :final key,
     :final addressInExternalSystem,
     :final containingAddress,
+    :final addressedTo,
+    :final replyEndpoint,
     :final conversationKind,
     :final forTheAgent,
     :final node,
@@ -58,6 +60,12 @@ String describe(TranslatedEvent event) => switch (event) {
       key.value,
       addressInExternalSystem.value,
       containingAddress?.value,
+      addressedTo?.value,
+      switch (replyEndpoint) {
+        RepliesUnderWebAddress(:final prefix) =>
+          '${prefix.origin}${prefix.pathPrefix}',
+        final other => '$other',
+      },
       conversationKind.wire,
       forTheAgent.name,
       node.author.value,
@@ -409,6 +417,14 @@ void main() {
         ),
         mentions,
       );
+    });
+
+    test('a code span closes only on a run of backticks as long as its own', () {
+      expect(forTheAgent('``@intersyntactic-agent``'), neither);
+      expect(forTheAgent('``a ` @intersyntactic-agent``'), neither);
+      expect(forTheAgent('```@intersyntactic-agent```'), neither);
+      expect(forTheAgent('`a` @intersyntactic-agent `b`'), mentions);
+      expect(forTheAgent('`` @intersyntactic-agent ` unclosed'), mentions);
     });
 
     test('a new issue or pull request mentions it in its title or body', () {

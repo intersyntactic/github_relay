@@ -7,7 +7,59 @@ import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show ConversationKind;
+    show ConversationKind, SourceMessageId;
+import 'package:is_docking_station_api/is_docking_station_api.dart'
+    show EventKey;
+import 'package:is_shapes/is_shapes.dart' show ActorId;
+
+/// A GitHub account's numeric user id. The id never changes; a login can be
+/// renamed, and a GitHub App's bot login follows its app's slug.
+final class GitHubUserId {
+  const GitHubUserId._(this.value);
+
+  final int value;
+
+  /// [id] as a user id, or null unless it is positive.
+  static GitHubUserId? parse(int id) => id > 0 ? GitHubUserId._(id) : null;
+
+  /// The actor the docking station knows this account as.
+  ActorId get actor => ActorId.parse('github:$value')!;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GitHubUserId && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+
+  @override
+  String toString() => 'GitHubUserId($value)';
+}
+
+/// A repository's `<owner>/<repo>`, as GitHub spells it in `full_name`:
+/// an owner of letters, digits and hyphens, and a name of letters, digits,
+/// `.`, `_` and `-`.
+final class GitHubRepository {
+  const GitHubRepository._(this.value);
+
+  final String value;
+
+  /// [s] as a repository, or null unless it is one.
+  static GitHubRepository? parse(String s) =>
+      _form.hasMatch(s) ? GitHubRepository._(s) : null;
+
+  static final _form = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$');
+
+  @override
+  bool operator ==(Object other) =>
+      other is GitHubRepository && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+
+  @override
+  String toString() => value;
+}
 
 /// The three events that say something, each named as its event key starts.
 enum GitHubSaidEvent {
@@ -95,17 +147,16 @@ final class GitHubSaid {
     if (wire == null) return null;
     final event = GitHubSaidEvent.parse(wire);
     final kind = ConversationKind.parse(json.string('kind'));
-    final apiRepository = _webAddress(json.string('repository_url'));
     if (event == null || kind == null) {
       throw const FormatException('a projection names an unknown case');
     }
     return GitHubSaid._(
       event: event,
       id: json.integer('id'),
-      repository: json.string('repository'),
-      apiRepository: apiRepository,
+      repository: _repository(json.string('repository')),
+      apiRepository: _webAddress('repository_url', json.string('repository_url')),
       number: json.integer('number'),
-      author: json.integer('author'),
+      author: _userId(json.integer('author')),
       text: json.string('text'),
       kind: kind,
     );
@@ -123,9 +174,9 @@ final class GitHubSaid {
     final action = name == null ? null : _Action.parse(name);
     final repo = json.objectOrNull('repository');
     if (action == null || repo == null) return null;
-    final fullName = repo.string('full_name');
+    final fullName = _repository(repo.string('full_name'));
     final kind = _kindOf(repo);
-    final apiRepository = _webAddress(repo.string('url'));
+    final apiRepository = _webAddress('repository.url', repo.string('url'));
     switch ((
       action,
       json.objectOrNull('comment'),
@@ -167,7 +218,7 @@ final class GitHubSaid {
 
   static GitHubSaid _opened(
     GitHubSaidEvent event,
-    String fullName,
+    GitHubRepository fullName,
     Uri apiRepository,
     ConversationKind kind,
     JsonObject opened,
@@ -186,18 +237,26 @@ final class GitHubSaid {
     );
   }
 
-  /// [s] as an http(s) address with a host. Checked here, since
-  /// `Uri.origin` throws a StateError, not a FormatException, on anything
-  /// else.
-  static Uri _webAddress(String s) {
+  /// [s], the value of [field], as an http(s) address with a host. Checked
+  /// here, since `Uri.origin` throws a StateError, not a FormatException, on
+  /// anything else.
+  static Uri _webAddress(String field, String s) {
     final uri = Uri.tryParse(s);
     if (uri == null ||
         !uri.hasAuthority ||
         !(uri.isScheme('https') || uri.isScheme('http'))) {
-      throw const FormatException('repository.url is not a web address');
+      throw FormatException('$field is not a web address');
     }
     return uri;
   }
+
+  static GitHubRepository _repository(String s) =>
+      GitHubRepository.parse(s) ??
+      (throw const FormatException('not an <owner>/<repo>'));
+
+  static GitHubUserId _userId(int id) =>
+      GitHubUserId.parse(id) ??
+      (throw const FormatException('a user id must be positive'));
 
   /// A public repository's threads anyone on GitHub may find and read; a
   /// private or internal one's only those it lets in. GitHub Enterprise
@@ -217,18 +276,18 @@ final class GitHubSaid {
     (null, null) => ConversationKind.notKnown,
   };
 
-  static int _author(JsonObject written) =>
-      written.object('user').integer('id');
+  static GitHubUserId _author(JsonObject written) =>
+      _userId(written.object('user').integer('id'));
 
   /// This as the relay records it.
   JsonObject toProjection() => JsonObject.of({
     _version: 1,
     'event': event.wire,
     'id': id,
-    'repository': repository,
+    'repository': repository.value,
     'repository_url': apiRepository.toString(),
     'number': number,
-    'author': author,
+    'author': author.value,
     'text': text,
     'kind': kind.wire,
   });
@@ -238,8 +297,7 @@ final class GitHubSaid {
   /// GitHub's id for the comment, issue or pull request.
   final int id;
 
-  /// `<owner>/<repo>`.
-  final String repository;
+  final GitHubRepository repository;
 
   /// The repository in the REST API, such as
   /// `https://api.github.com/repos/<owner>/<repo>`.
@@ -248,8 +306,7 @@ final class GitHubSaid {
   /// The issue's or pull request's number.
   final int number;
 
-  /// The author's GitHub user id, as the delivery gave it.
-  final int author;
+  final GitHubUserId author;
 
   /// A comment's body, or an issue's or pull request's title and body.
   final String text;
@@ -258,14 +315,15 @@ final class GitHubSaid {
   final ConversationKind kind;
 
   /// GitHub's own id for what happened, so a redelivery has the same key
-  /// even if its bytes differ.
-  String get key => '${event.wire}:$id';
+  /// even if its bytes differ. Never null: an event key is any text without
+  /// whitespace, and this is an event's wire name and a number.
+  EventKey get key => EventKey.parse('${event.wire}:$id')!;
 
-  /// The message's place on GitHub.
-  String get source => switch (event) {
-    GitHubSaidEvent.issueCommentCreated =>
-      '$repository/issues/comments/$id',
+  /// The message's place on GitHub. Never null, for the same reason as
+  /// [key]: a [GitHubRepository] holds no whitespace.
+  SourceMessageId get source => SourceMessageId.parse(switch (event) {
+    GitHubSaidEvent.issueCommentCreated => '$repository/issues/comments/$id',
     GitHubSaidEvent.issuesOpened ||
     GitHubSaidEvent.pullRequestOpened => '$repository/issues/$number',
-  };
+  })!;
 }

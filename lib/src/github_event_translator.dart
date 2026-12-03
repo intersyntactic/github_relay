@@ -2,42 +2,13 @@ import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show
-        AddressInExternalSystem,
-        RepliesUnderWebAddress,
-        SourceMessageId,
-        UserSaid;
+    show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, Origin, PathPrefix;
 
 import 'github_delivery_check.dart' show githubEventSource;
-import 'github_said.dart' show GitHubSaid;
-
-/// A GitHub account's numeric user id. The id never changes; a login can be
-/// renamed, and a GitHub App's bot login follows its app's slug.
-final class GitHubUserId {
-  const GitHubUserId._(this.value);
-
-  final int value;
-
-  /// [id] as a user id, or null unless it is positive.
-  static GitHubUserId? parse(int id) => id > 0 ? GitHubUserId._(id) : null;
-
-  /// The actor the docking station knows this account as.
-  ActorId get actor => ActorId.parse('github:$value')!;
-
-  @override
-  bool operator ==(Object other) =>
-      other is GitHubUserId && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
-
-  @override
-  String toString() => 'GitHubUserId($value)';
-}
+import 'github_said.dart' show GitHubSaid, GitHubUserId;
 
 /// A GitHub App's slug, the name its bot is mentioned by: `@<slug>`, its bot
 /// login being `<slug>[bot]`. Letters, digits and hyphens, compared
@@ -67,10 +38,12 @@ final class GitHubAppSlug {
   );
 
   /// [text] without fenced blocks, code spans and `>` quoted lines, where
-  /// an `@name` is shown or quoted rather than said.
+  /// an `@name` is shown or quoted rather than said. A code span opens with a
+  /// run of backticks and closes with a run of the same length, as GitHub
+  /// renders it, so ``` ``@name`` ``` is code, not two empty spans.
   static String _withoutCodeOrQuotes(String text) => text
       .replaceAll(RegExp(r'^\s*(```|~~~)[\s\S]*?^\s*\1', multiLine: true), ' ')
-      .replaceAll(RegExp(r'`[^`\n]*`'), ' ')
+      .replaceAll(RegExp(r'(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)'), ' ')
       .replaceAll(RegExp(r'^\s*>.*$', multiLine: true), ' ');
 
   @override
@@ -153,7 +126,7 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
       // than a fold that stops at it every time the docking station starts.
       return (null, const NothingToAdmit());
     }
-    if (said == null || GitHubUserId.parse(said.author) == agent) {
+    if (said == null || said.author == agent) {
       return (null, const NothingToAdmit());
     }
     final forTheAgent = agentSlug.isMentionedIn(said.text)
@@ -167,15 +140,9 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   static MessageSaid? _event(GitHubSaid said, WhetherForTheAgent forTheAgent) {
     final GitHubSaid(:repository, :number, :apiRepository, :text) = said;
     final address = AddressInExternalSystem.parse('github:$repository#$number');
-    final key = EventKey.parse(said.key);
-    final source = SourceMessageId.parse(said.source);
-    final author = GitHubUserId.parse(said.author);
     final origin = Origin.parse(apiRepository.origin);
     final thread = PathPrefix.parse('${apiRepository.path}/issues/$number/');
     if (address == null ||
-        key == null ||
-        source == null ||
-        author == null ||
         origin == null ||
         thread == null ||
         text.trim().isEmpty) {
@@ -188,8 +155,12 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
       replyEndpoint: RepliesUnderWebAddress(AddressPrefix.of(origin, thread)),
       conversationKind: said.kind,
       forTheAgent: forTheAgent,
-      key: key,
-      node: UserSaid(author: author.actor, source: source, text: text),
+      key: said.key,
+      node: UserSaid(
+        author: said.author.actor,
+        source: said.source,
+        text: text,
+      ),
     );
   }
 }

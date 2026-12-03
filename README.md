@@ -24,6 +24,11 @@ This package supplies:
   real deliveries that's about 6% of the bytes, and the payload's other
   fields, such as commit authors' email addresses, are never stored. The
   translator still reads an entry recorded raw before this, the same way.
+  Recording less is for good: an event the translator learns to read later
+  (an edit, a review) can only be read from the release that projects it
+  on, never replayed from older entries. And a reader must understand a
+  projection version before any relay writes it, since a version-1 reader
+  takes a later version as nothing to admit, so deploy readers first.
 - **`RedeliverySweep`**: GitHub never redelivers a failed webhook by
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every
