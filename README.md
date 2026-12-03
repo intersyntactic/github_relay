@@ -69,8 +69,23 @@ systemd units from a tagged release (`intersyntactic-github-relay/`):
 
 Each file's doc comment lists its environment variables. Missing or invalid
 configuration aborts with exit 78 rather than serve an endpoint that waves
-everyone in.
+everyone in. That includes an empty `GITHUB_WEBHOOK_SECRET`:
+`GitHubWebhookSecret.parse` refuses it, since an empty key would sign
+whatever a guesser chose.
+
+The relay's limits, and why:
+
+- **Body cap: 25 MB**, GitHub's own payload limit, so nothing GitHub sends
+  is refused for size.
+- **Budget: 8 s** for a whole request, inside the 10 s after which GitHub
+  marks a delivery failed.
+- **8 requests in flight.** Bodies can run to 25 MB, so fewer at once than
+  is_relay's default. A delivery refused for room fails, and the sweep
+  redelivers it.
+- **300 writes a minute, bursts of 60.** Room for a busy repository's every
+  event, plus a sweep catching up after an outage.
 
 The webhook: payload URL `https://<host>/webhook/github`, content type
-`application/json`, any events. Every authentic delivery is recorded, so
-"send me everything" costs logbook entries, not correctness.
+`application/json`, any events. Every authentic delivery is recorded, but
+one the translator doesn't read is recorded as a 17-byte stub, so "send me
+everything" costs a stub per event, not the payload.
