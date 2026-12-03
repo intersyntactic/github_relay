@@ -33,10 +33,12 @@ This package supplies:
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every
   pass after an answer that asked for another try (no answer, 408, 429,
-  5xx), and sparingly after any other 4xx (three attempts in all, an hour
-  apart). The sweep sees only the status, so it can't tell the relay's 404
-  from a misrouted proxy's, and a 401 during a secret rotation is the
-  config at fault, not the delivery. Redelivering is safe however often:
+  5xx) or after a 401 or 404, and sparingly after any other 4xx (three
+  attempts in all, an hour apart). The sweep resends only what GitHub
+  itself signed and sent to the hook's URL, so a 401 means the relay's
+  secret is wrong and a 404 that its path or the proxy is: config, not the
+  delivery, and fixed however late, so those are retried until GitHub
+  stops keeping the delivery. Redelivering is safe however often:
   the translator keys an event by GitHub's id for what happened
   (`issue_comment.created:<comment id>`), so a redelivery is decided once
   even if its bytes differ.

@@ -109,10 +109,13 @@ void main() {
     });
 
     test('a refusal follows is_relay: final ones are refused', () {
-      for (final s in [400, 401, 403, 404, 405, 413]) {
+      for (final s in [400, 403, 405, 413]) {
         expect(AttemptOutcome.of(s), AttemptOutcome.refused, reason: '$s');
       }
       for (final r in RefusalStatus.values) {
+        if (r == RefusalStatus.unauthorized || r == RefusalStatus.notFound) {
+          continue;
+        }
         expect(
           AttemptOutcome.of(r.code),
           r.worthAnotherTry
@@ -121,6 +124,12 @@ void main() {
           reason: '${r.code}',
         );
       }
+    });
+
+    test('a 401 or 404 asks for another try: our config, not the delivery', () {
+      // The sweep resends only what GitHub signed and sent to the hook's URL.
+      expect(AttemptOutcome.of(401), AttemptOutcome.worthAnotherTry);
+      expect(AttemptOutcome.of(404), AttemptOutcome.worthAnotherTry);
     });
 
     test('a status no relay refuses with asks for another try', () {
@@ -169,15 +178,14 @@ void main() {
     });
 
     test('a refused one, once its latest attempt is an hour old', () {
-      // A 401 during a secret rotation, or a proxy's 404 mid-deploy.
       expect(
-        redeliverable([attempt(1, 'a', 401, ago: const Duration(minutes: 59))]),
+        redeliverable([attempt(1, 'a', 413, ago: const Duration(minutes: 59))]),
         isEmpty,
       );
       expect(
         redeliverable([
           attempt(1, 'a', 503, ago: const Duration(hours: 3)),
-          attempt(2, 'a', 401, ago: const Duration(hours: 1)),
+          attempt(2, 'a', 413, ago: const Duration(hours: 1)),
         ]).map((a) => a.id),
         [2],
       );
@@ -186,22 +194,33 @@ void main() {
     test('a refused one, no more after three attempts in all', () {
       expect(
         redeliverable([
-          attempt(1, 'a', 404, ago: const Duration(hours: 5)),
-          attempt(2, 'a', 404, ago: const Duration(hours: 3)),
-          attempt(3, 'a', 404, ago: const Duration(hours: 1)),
+          attempt(1, 'a', 403, ago: const Duration(hours: 5)),
+          attempt(2, 'a', 403, ago: const Duration(hours: 3)),
+          attempt(3, 'a', 403, ago: const Duration(hours: 1)),
         ]),
         isEmpty,
       );
     });
 
     test('a refused one is tried again only on the latest answer', () {
-      // A 503 after a 401 is due every pass again, not capped.
+      // A 503 after a 413 is due every pass again, not capped.
       expect(
         redeliverable([
           for (var i = 1; i <= 5; i++)
-            attempt(i, 'a', i == 1 ? 401 : 503, ago: Duration(minutes: 60 - i)),
+            attempt(i, 'a', i == 1 ? 413 : 503, ago: Duration(minutes: 60 - i)),
         ]).map((a) => a.id),
         [5],
+      );
+    });
+
+    test('a 401 is due every pass, however many times it has failed', () {
+      // A secret fixed a day late still recovers what failed meanwhile.
+      expect(
+        redeliverable([
+          for (var i = 1; i <= 20; i++)
+            attempt(i, 'a', 401, ago: Duration(hours: 21 - i)),
+        ]).map((a) => a.id),
+        [20],
       );
     });
 

@@ -74,24 +74,35 @@ enum AttemptOutcome {
   /// A 2xx: the relay recorded it.
   delivered,
 
-  /// A refusal the relay marks [RefusalStatus.worthAnotherTry], or a status
-  /// no relay refuses with: no answer (GitHub's status 0), or one the proxy
-  /// gave itself, such as a 502.
+  /// A refusal the relay marks [RefusalStatus.worthAnotherTry]; a status no
+  /// relay refuses with: no answer (GitHub's status 0), or one the proxy
+  /// gave itself, such as a 502; or a 401 or 404. The sweep redelivers only
+  /// what GitHub itself sent and signed, so a 401 says the relay's secret is
+  /// wrong and a 404 that its path or the proxy is, never the delivery.
+  /// Both clear when the config is fixed, however late, so they are tried
+  /// every pass until GitHub stops keeping the delivery.
   worthAnotherTry,
 
-  /// A refusal the relay means as final (a signature that doesn't hold, a
-  /// wrong path). But the sweep sees only the number, so it can't tell the
-  /// relay's 404 from a misrouted proxy's, and a 401 during a secret
-  /// rotation is the relay's config being wrong, not the delivery. So these
-  /// are tried again too, sparingly: see [attemptsToRedeliver].
+  /// A refusal the relay means as final for the delivery itself, such as
+  /// 413 for a body past the cap. Tried again sparingly all the same, since
+  /// the sweep sees only the number: see [attemptsToRedeliver].
   refused;
 
   static AttemptOutcome of(int status) => switch (status) {
     >= 200 && < 300 => delivered,
-    _ =>
-      RefusalStatus.ofCode(status)?.worthAnotherTry ?? true
-          ? worthAnotherTry
-          : refused,
+    _ => switch (RefusalStatus.ofCode(status)) {
+      null ||
+      RefusalStatus.unauthorized ||
+      RefusalStatus.notFound ||
+      RefusalStatus.requestTimeout ||
+      RefusalStatus.tooManyRequests ||
+      RefusalStatus.internalServerError ||
+      RefusalStatus.serviceUnavailable => worthAnotherTry,
+      RefusalStatus.badRequest ||
+      RefusalStatus.forbidden ||
+      RefusalStatus.methodNotAllowed ||
+      RefusalStatus.payloadTooLarge => refused,
+    },
   };
 }
 
@@ -143,9 +154,9 @@ abstract interface class ListsAndRedeliversHookDeliveries {
 /// - after [AttemptOutcome.worthAnotherTry], on every pass;
 /// - after [AttemptOutcome.refused], only while the delivery has had fewer
 ///   than [refusedAttempts] attempts, and only once its latest is at least
-///   [refusedSpacing] old at [now]. A misrouted deploy or a secret rotation
-///   then recovers within hours, and a delivery that really is bad stops
-///   after a few tries rather than one every pass for 71 hours.
+///   [refusedSpacing] old at [now]. A delivery that really is bad, such as
+///   one past the body cap, stops after a few tries rather than one every
+///   pass for 71 hours.
 ///
 /// Redelivering is safe however often: it only resends what GitHub itself
 /// sent, and the translator keys it by GitHub's id, not by its bytes.

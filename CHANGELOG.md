@@ -12,6 +12,12 @@
   with 8 in flight, 16 MB where it was 200 MB. Every delivery the
   translator reads fits; a larger one is refused with 413 and would have
   been recorded as a stub.
+- The sweep retries a 401 or 404 every pass, as it does a 5xx, where it
+  gave up after three hourly tries. It resends only what GitHub signed and
+  sent to the hook's URL, so those mean the relay's secret, path or proxy
+  is wrong, and a fix made a day late still recovers what failed. Every
+  `RefusalStatus` case is named, so a new one won't compile until it's
+  sorted.
 
 ## 0.17.0
 
