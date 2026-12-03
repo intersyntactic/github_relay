@@ -186,7 +186,7 @@ packages:
     source: hosted
     version: "0.18.0"
   is_logbook_client:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: is_logbook_client
       sha256: cea61c8dee96b7b00b72378793aa8f5376727b3d4875185e09e0350ab0409259
@@ -194,7 +194,7 @@ packages:
     source: hosted
     version: "0.5.0"
   is_logbook_format:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: is_logbook_format
       sha256: "5ec58c64f526653f1447d3cde7266d2d0b5d083fccaf0362f0de8effab611747"
