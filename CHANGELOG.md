@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0
+
+- **Breaking:** now requires is_relay `^0.15.0`, is_docking_station_api
+  `^0.19.0` and is_relayed_event_vocabulary `^0.1.0`. `RelayedEventSource`,
+  `RelayedEvent` and `EventKey` come from the vocabulary; the api no longer
+  exports them. The check, `GitHubSaid` and the sweep no longer import the
+  api at all; only the translator does. Only imports and ranges changed.
+
 ## 0.17.0
 
 - **Breaking:** the relay records a projection of each delivery, never its

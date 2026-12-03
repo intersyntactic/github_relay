@@ -5,6 +5,8 @@ import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_github_relay/is_github_relay.dart';
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
+    show RelayedEvent, encodeRelayedEvent;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:test/test.dart';
 
