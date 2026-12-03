@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
+- **Breaking:** now requires is_docking_station_api `^0.18.0`, is_relay
+  `^0.13.0`, is_shapes `^0.7.0`, checked_json `^0.5.0`,
+  is_conversation_vocabulary `^0.3.3` and is_web_address_vocabulary
+  `^0.1.4`. Only ranges changed: every error checked_json 0.5 throws on bad
+  input is still a `FormatException`, which the translator answers with
+  `NothingToAdmit`.
 - **Breaking:** `githubEventKey` is removed. The docking station never
   decided under it: `GitHubEventTranslator` keys an event by GitHub's own
   id, so a redelivery is decided once even if its bytes differ. The sweep's
