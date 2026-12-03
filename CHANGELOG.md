@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.18.0
+
+- **Breaking:** now requires is_relay `^0.15.0`, is_docking_station_api
+  `^0.19.0` and is_relayed_event_vocabulary `^0.1.0`. `RelayedEventSource`,
+  `RelayedEvent` and `EventKey` come from the vocabulary; the api no longer
+  exports them. The check, `GitHubSaid` and the sweep no longer import the
+  api at all; only the translator does.
+- `githubMaxBodyBytes` is 2 MB, not 25 MB. A body is held whole and read
+  before its HMAC is checked, so the cap bounds what any sender can pin:
+  with 8 in flight, 16 MB where it was 200 MB. Every delivery the
+  translator reads fits; a larger one is refused with 413 and would have
+  been recorded as a stub.
+- The sweep retries a 401 or 404 every pass, as it does a 5xx, where it
+  gave up after three hourly tries. It resends only what GitHub signed and
+  sent to the hook's URL, so those mean the relay's secret, path or proxy
+  is wrong, and a fix made a day late still recovers what failed. Every
+  `RefusalStatus` case is named, so a new one won't compile until it's
+  sorted.
+
 ## 0.17.0
 
 - **Breaking:** the relay records a projection of each delivery, never its

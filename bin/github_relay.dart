@@ -52,8 +52,9 @@ Future<void> main() async {
     path: githubRelayPath,
     budget: githubRelayBudget,
     maxBodyBytes: githubMaxBodyBytes,
-    // Bodies run to 25 MB, so fewer at once than the default. A delivery
-    // refused for room fails, and the sweep redelivers it.
+    // With the 2 MB cap, at most 16 MB held at once, unauthenticated senders
+    // included. A delivery refused for room fails, and the sweep redelivers
+    // it.
     maxInFlight: 8,
     // Every event of a busy repository, with room for a sweep's catch-up.
     rate: WriteRateBound(perMinute: 300, burst: 60),

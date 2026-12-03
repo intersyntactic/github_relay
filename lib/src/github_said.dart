@@ -8,7 +8,7 @@ import 'dart:typed_data';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind, SourceMessageId;
-import 'package:is_docking_station_api/is_docking_station_api.dart'
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show EventKey;
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 

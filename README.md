@@ -33,10 +33,12 @@ This package supplies:
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every
   pass after an answer that asked for another try (no answer, 408, 429,
-  5xx), and sparingly after any other 4xx (three attempts in all, an hour
-  apart). The sweep sees only the status, so it can't tell the relay's 404
-  from a misrouted proxy's, and a 401 during a secret rotation is the
-  config at fault, not the delivery. Redelivering is safe however often:
+  5xx) or after a 401 or 404, and sparingly after any other 4xx (three
+  attempts in all, an hour apart). The sweep resends only what GitHub
+  itself signed and sent to the hook's URL, so a 401 means the relay's
+  secret is wrong and a 404 that its path or the proxy is: config, not the
+  delivery, and fixed however late, so those are retried until GitHub
+  stops keeping the delivery. Redelivering is safe however often:
   the translator keys an event by GitHub's id for what happened
   (`issue_comment.created:<comment id>`), so a redelivery is decided once
   even if its bytes differ.
@@ -47,7 +49,8 @@ final relay = RelayServer.projecting(
   logbook: LogbookSocket.parse('/run/logbook/write.sock')!,
   path: githubRelayPath,
   budget: githubRelayBudget, // 8 s, inside GitHub's 10 s
-  maxBodyBytes: githubMaxBodyBytes, // GitHub's own 25 MB cap
+  maxBodyBytes: githubMaxBodyBytes, // 2 MB: see "The relay's limits"
+  maxInFlight: 8,
   rate: WriteRateBound(perMinute: 300, burst: 60),
 );
 await relay.serve(await HttpServer.bind(InternetAddress.loopbackIPv4, 8080));
@@ -69,8 +72,28 @@ systemd units from a tagged release (`intersyntactic-github-relay/`):
 
 Each file's doc comment lists its environment variables. Missing or invalid
 configuration aborts with exit 78 rather than serve an endpoint that waves
-everyone in.
+everyone in. That includes an empty `GITHUB_WEBHOOK_SECRET`:
+`GitHubWebhookSecret.parse` refuses it, since an empty key would sign
+whatever a guesser chose.
+
+The relay's limits, and why:
+
+- **Body cap: 2 MB.** A body is held whole until its request ends, and is
+  read before its HMAC is checked, so the cap bounds what anyone, signed or
+  not, can make the relay hold. Every delivery the translator reads fits:
+  it carries at most two bodies GitHub limits to 65,536 characters each,
+  under 1 MB even fully escaped. A larger one (a huge push, say) is
+  refused with 413 and never recorded, which loses nothing, since it would
+  have been a stub. GitHub's own limit is 25 MB.
+- **Budget: 8 s** for a whole request, inside the 10 s after which GitHub
+  marks a delivery failed.
+- **8 requests in flight**, against is_relay's default of 64, so at most
+  16 MB of bodies held at once. A delivery refused for room fails, and the
+  sweep redelivers it.
+- **300 writes a minute, bursts of 60.** Room for a busy repository's every
+  event, plus a sweep catching up after an outage.
 
 The webhook: payload URL `https://<host>/webhook/github`, content type
-`application/json`, any events. Every authentic delivery is recorded, so
-"send me everything" costs logbook entries, not correctness.
+`application/json`, any events. Every authentic delivery is recorded, but
+one the translator doesn't read is recorded as a 17-byte stub, so "send me
+everything" costs a stub per event, not the payload.

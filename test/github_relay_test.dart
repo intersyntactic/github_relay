@@ -6,11 +6,11 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind;
-import 'package:is_docking_station_api/is_docking_station_api.dart'
-    show RelayedEvent;
 import 'package:is_github_relay/is_github_relay.dart';
 import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
+    show RelayedEvent;
 import 'package:test/test.dart';
 
 import 'support/fake_logbook.dart';
@@ -259,6 +259,16 @@ void main() {
     test('refuses an unsigned delivery with 401 and records nothing', () async {
       final status = await post(issueOpened, {'X-GitHub-Event': 'ping'});
       expect(status, 401);
+      expect(logbook.requests, isEmpty);
+    });
+
+    test('refuses a body past the 2 MB cap with 413, signed or not', () async {
+      final large = Uint8List(githubMaxBodyBytes + 1);
+      final status = await post(large, {
+        'X-Hub-Signature-256': signatureOf(large),
+      });
+      expect(githubMaxBodyBytes, 2 * 1024 * 1024);
+      expect(status, 413);
       expect(logbook.requests, isEmpty);
     });
 
