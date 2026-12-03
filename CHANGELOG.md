@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `githubEventKey` is removed. The docking station never
+  decided under it: `GitHubEventTranslator` keys an event by GitHub's own
+  id, so a redelivery is decided once even if its bytes differ. The sweep's
+  and README's account of why redelivering is safe now say so.
+
 ## 0.14.0
 
 - **Breaking:** now requires is_docking_station_api `^0.16.0` and is_relay
