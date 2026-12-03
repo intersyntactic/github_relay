@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.13.0
+## 0.14.0
+
+- **Breaking:** now requires is_docking_station_api `^0.16.0` and is_relay
+  `^0.12.0`. Only ranges changed: nothing here switches over a type that
+  gained cases, and the relay wire is unchanged.
+- The committed lock takes is_web_address_vocabulary 0.1.3.
+
+## 0.13.0 (tagged, not published; its changes ship in 0.14.0)
 
 - **Breaking:** now requires is_docking_station_api `^0.15.0` and is_relay
   `^0.11.0`. The relay wire is unchanged, and the translator reads no
