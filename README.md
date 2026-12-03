@@ -16,9 +16,6 @@ This package supplies:
   covered by the signature, so a replayer could relabel a signed body with
   them; the translator classifies a delivery from its signed bytes alone,
   and gives `NothingToAdmit` for any shape it can't classify unambiguously.
-- **`githubEventKey`**: the key the docking station decides a delivery
-  under, `sha256:<hex of the bytes>`. A redelivery is the same bytes, so the
-  relay keeps no record of what it has seen.
 - **`RedeliverySweep`**: GitHub never redelivers a failed webhook by
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every
@@ -27,7 +24,9 @@ This package supplies:
   apart). The sweep sees only the status, so it can't tell the relay's 404
   from a misrouted proxy's, and a 401 during a secret rotation is the
   config at fault, not the delivery. Redelivering is safe however often:
-  the same bytes are the same event key.
+  the translator keys an event by GitHub's id for what happened
+  (`issue_comment.created:<comment id>`), so a redelivery is decided once
+  even if its bytes differ.
 
 ```dart
 final relay = RelayServer(

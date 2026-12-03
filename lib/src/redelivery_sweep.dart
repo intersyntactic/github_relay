@@ -3,9 +3,10 @@
 /// one whose attempts all failed and whose last answer asked for another
 /// try.
 ///
-/// A redelivery is the same signed bytes, so it has the same
-/// [githubEventKey], and redelivering twice is harmless. That is why this
-/// keeps no record of its own: what GitHub lists is the whole state.
+/// The translator keys an event by GitHub's own id for what happened, so a
+/// redelivery is decided once even if its bytes differ, and redelivering
+/// twice is harmless. That is why this keeps no record of its own: what
+/// GitHub lists is the whole state.
 ///
 /// It holds a GitHub token, so it runs in its own process; the relay never
 /// does.
@@ -147,7 +148,7 @@ abstract interface class ListsAndRedeliversHookDeliveries {
 ///   after a few tries rather than one every pass for 71 hours.
 ///
 /// Redelivering is safe however often: it only resends what GitHub itself
-/// sent, and the same bytes are the same event key.
+/// sent, and the translator keys it by GitHub's id, not by its bytes.
 ///
 /// Oldest delivery first, by its first attempt: that one is nearest the
 /// end of the time GitHub will still redeliver it.

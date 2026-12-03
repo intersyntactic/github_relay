@@ -116,22 +116,6 @@ void main() {
     });
   });
 
-  group('the event key', () {
-    test('is the sha256 of the bytes', () {
-      expect(
-        githubEventKey(utf8.encode('Hello, World!')).value,
-        'sha256:dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f',
-      );
-    });
-
-    test('is the same for a redelivery, which is the same bytes', () {
-      expect(
-        githubEventKey(Uint8List.fromList(issueOpened)),
-        githubEventKey(Uint8List.fromList(issueOpened)),
-      );
-    });
-  });
-
   group('the relay, end to end', () {
     late HttpServer server;
     late FakeLogbook logbook;

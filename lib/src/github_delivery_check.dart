@@ -13,7 +13,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:is_docking_station_api/is_docking_station_api.dart'
-    show EventKey, RelayedEventSource;
+    show RelayedEventSource;
 import 'package:is_relay/is_relay.dart';
 
 /// The source GitHub deliveries are recorded as: kind `github-event`.
@@ -29,12 +29,6 @@ const githubRelayBudget = Duration(seconds: 8);
 /// GitHub's own cap: it sends no payload larger than 25 MB, so nothing it
 /// sends is refused for size.
 const githubMaxBodyBytes = 25 * 1024 * 1024;
-
-/// The key the docking station decides a GitHub delivery under: the sha256
-/// of its bytes. A redelivery is the same signed bytes, so it has the same
-/// key, and a delivery is decided once however often it is recorded.
-EventKey githubEventKey(Uint8List bytes) =>
-    EventKey.parse('sha256:${sha256.convert(bytes)}')!;
 
 /// The webhook's secret. Never empty: an empty one would sign anything a
 /// guesser chose.
