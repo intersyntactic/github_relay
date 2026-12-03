@@ -6,7 +6,12 @@
   `^0.19.0` and is_relayed_event_vocabulary `^0.1.0`. `RelayedEventSource`,
   `RelayedEvent` and `EventKey` come from the vocabulary; the api no longer
   exports them. The check, `GitHubSaid` and the sweep no longer import the
-  api at all; only the translator does. Only imports and ranges changed.
+  api at all; only the translator does.
+- `githubMaxBodyBytes` is 2 MB, not 25 MB. A body is held whole and read
+  before its HMAC is checked, so the cap bounds what any sender can pin:
+  with 8 in flight, 16 MB where it was 200 MB. Every delivery the
+  translator reads fits; a larger one is refused with 413 and would have
+  been recorded as a stub.
 
 ## 0.17.0
 

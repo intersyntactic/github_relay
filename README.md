@@ -47,7 +47,8 @@ final relay = RelayServer.projecting(
   logbook: LogbookSocket.parse('/run/logbook/write.sock')!,
   path: githubRelayPath,
   budget: githubRelayBudget, // 8 s, inside GitHub's 10 s
-  maxBodyBytes: githubMaxBodyBytes, // GitHub's own 25 MB cap
+  maxBodyBytes: githubMaxBodyBytes, // 2 MB: see "The relay's limits"
+  maxInFlight: 8,
   rate: WriteRateBound(perMinute: 300, burst: 60),
 );
 await relay.serve(await HttpServer.bind(InternetAddress.loopbackIPv4, 8080));
@@ -75,13 +76,18 @@ whatever a guesser chose.
 
 The relay's limits, and why:
 
-- **Body cap: 25 MB**, GitHub's own payload limit, so nothing GitHub sends
-  is refused for size.
+- **Body cap: 2 MB.** A body is held whole until its request ends, and is
+  read before its HMAC is checked, so the cap bounds what anyone, signed or
+  not, can make the relay hold. Every delivery the translator reads fits:
+  it carries at most two bodies GitHub limits to 65,536 characters each,
+  under 1 MB even fully escaped. A larger one (a huge push, say) is
+  refused with 413 and never recorded, which loses nothing, since it would
+  have been a stub. GitHub's own limit is 25 MB.
 - **Budget: 8 s** for a whole request, inside the 10 s after which GitHub
   marks a delivery failed.
-- **8 requests in flight.** Bodies can run to 25 MB, so fewer at once than
-  is_relay's default. A delivery refused for room fails, and the sweep
-  redelivers it.
+- **8 requests in flight**, against is_relay's default of 64, so at most
+  16 MB of bodies held at once. A delivery refused for room fails, and the
+  sweep redelivers it.
 - **300 writes a minute, bursts of 60.** Room for a busy repository's every
   event, plus a sweep catching up after an outage.
 

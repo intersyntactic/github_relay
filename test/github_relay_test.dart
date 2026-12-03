@@ -262,6 +262,16 @@ void main() {
       expect(logbook.requests, isEmpty);
     });
 
+    test('refuses a body past the 2 MB cap with 413, signed or not', () async {
+      final large = Uint8List(githubMaxBodyBytes + 1);
+      final status = await post(large, {
+        'X-Hub-Signature-256': signatureOf(large),
+      });
+      expect(githubMaxBodyBytes, 2 * 1024 * 1024);
+      expect(status, 413);
+      expect(logbook.requests, isEmpty);
+    });
+
     test('answers 503 when the logbook refuses, so it can be swept', () async {
       logbook.answer = FakeAnswer.refusedKind;
       final status = await post(issueOpened, {

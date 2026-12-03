@@ -29,9 +29,13 @@ final githubRelayPath = RelayPath.parse('/webhook/github')!;
 /// without an answer.
 const githubRelayBudget = Duration(seconds: 8);
 
-/// GitHub's own cap: it sends no payload larger than 25 MB, so nothing it
-/// sends is refused for size.
-const githubMaxBodyBytes = 25 * 1024 * 1024;
+/// The largest body read. A body is held whole until its request ends, and
+/// is read before its HMAC is checked, so this bounds what any sender can
+/// pin. A delivery that says something holds at most two bodies GitHub caps
+/// at 65,536 characters each, under 1 MB even fully escaped; anything
+/// larger is an event recorded as a stub anyway, so refusing it loses
+/// nothing read.
+const githubMaxBodyBytes = 2 * 1024 * 1024;
 
 /// The webhook's secret. Never empty: an empty one would sign anything a
 /// guesser chose.
