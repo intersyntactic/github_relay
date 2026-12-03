@@ -1,5 +1,5 @@
-/// Runs the GitHub relay: checks each delivery's HMAC, records it in the
-/// logbook, and only then answers GitHub.
+/// Runs the GitHub relay: checks each delivery's HMAC, records a projection
+/// of what it says in the logbook, and only then answers GitHub.
 ///
 /// Run behind a TLS proxy, which must time out header reads (dart:io doesn't)
 /// and must log neither headers nor bodies: GitHub signs no time, so a body
@@ -13,9 +13,10 @@
 ///                              machine.
 ///
 /// GitHub: payload URL `https://<host>/webhook/github`, content type
-/// application/json, any events: every authentic delivery is recorded, and
-/// the translator decides what each one means. GitHub doesn't redeliver a
-/// failed delivery; `bin/github_redelivery_sweep.dart` does.
+/// application/json, any events: every authentic delivery is recorded, as
+/// only the fields the translator reads, or as a stub when it says nothing
+/// the translator reads. GitHub doesn't redeliver a failed delivery;
+/// `bin/github_redelivery_sweep.dart` does.
 library;
 
 import 'dart:io';
@@ -45,7 +46,7 @@ Future<void> main() async {
   );
   if (address == null) return abort('HOST "$rawHost" is not an IP address');
 
-  final relay = RelayServer(
+  final relay = RelayServer.projecting(
     check: GitHubDeliveryCheck(secret: secret),
     logbook: logbook,
     path: githubRelayPath,

@@ -2,10 +2,11 @@
 /// HMAC-SHA256 of the raw body under the webhook secret, compared in
 /// constant time with `X-Hub-Signature-256`.
 ///
-/// Every delivery whose HMAC holds is recorded. No unsigned header is read:
-/// `X-GitHub-Event` and `X-GitHub-Delivery` sit outside the HMAC, so a
-/// replayer could relabel a signed body with them. The translator
-/// classifies a delivery from its signed bytes alone.
+/// Every delivery whose HMAC holds is recorded, as a projection of what it
+/// says. No unsigned header is read: `X-GitHub-Event` and
+/// `X-GitHub-Delivery` sit outside the HMAC, so a replayer could relabel a
+/// signed body with them. A delivery is classified from its signed bytes
+/// alone.
 library;
 
 import 'dart:convert';
@@ -15,6 +16,8 @@ import 'package:crypto/crypto.dart';
 import 'package:is_docking_station_api/is_docking_station_api.dart'
     show RelayedEventSource;
 import 'package:is_relay/is_relay.dart';
+
+import 'github_said.dart' show GitHubSaid;
 
 /// The source GitHub deliveries are recorded as: kind `github-event`.
 final githubEventSource = RelayedEventSource.parse('github')!;
@@ -59,8 +62,12 @@ final class GitHubOfferedSignature {
   final String _hex;
 }
 
+/// Records a [GitHubSaid] projection of each authentic delivery, never its
+/// body: only what the translator reads. A delivery that says nothing it
+/// reads is recorded as [GitHubSaid.nothingSaid], since a 2xx means
+/// recorded and GitHub must not be asked to resend it.
 final class GitHubDeliveryCheck
-    implements ChecksDeliveries<GitHubOfferedSignature> {
+    implements ChecksAndProjectsDeliveries<GitHubOfferedSignature> {
   GitHubDeliveryCheck({required this.secret});
 
   final GitHubWebhookSecret secret;
@@ -91,9 +98,9 @@ final class GitHubDeliveryCheck
   }
 
   @override
-  BodyVerdict checkBody(GitHubOfferedSignature vouched, Uint8List body) =>
+  ProjectedVerdict checkBody(GitHubOfferedSignature vouched, Uint8List body) =>
       constantTimeEquals(secret.sign(body), vouched._hex)
-      ? const Record()
+      ? RecordProjection(GitHubSaid.projectionOf(body))
       : const Refuse(RefusalStatus.unauthorized, 'signature mismatch');
 
   static final _digest = RegExp(r'^[0-9a-fA-F]{64}$');
