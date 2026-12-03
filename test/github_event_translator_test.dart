@@ -27,7 +27,15 @@ RelayedEvent recordedBytes(List<int> bytes) {
   return RelayedEvent.read(id, kind, body)!;
 }
 
-RelayedEvent recorded(Map<String, Object?> delivery) =>
+/// [delivery] as the relay records it: its projection.
+RelayedEvent recorded(Map<String, Object?> delivery) => recordedBytes(
+  utf8.encode(
+    jsonEncode(GitHubSaid.projectionOf(utf8.encode(jsonEncode(delivery)))),
+  ),
+);
+
+/// [delivery] as the relay recorded it before it projected: the raw body.
+RelayedEvent recordedRaw(Map<String, Object?> delivery) =>
     recordedBytes(utf8.encode(jsonEncode(delivery)));
 
 TranslatedEvent translate(Map<String, Object?> delivery) {
@@ -35,6 +43,37 @@ TranslatedEvent translate(Map<String, Object?> delivery) {
   expect(state, isNull);
   return event;
 }
+
+/// What a translated event says, for comparing two that should agree.
+String describe(TranslatedEvent event) => switch (event) {
+  MessageSaid(
+    :final key,
+    :final addressInExternalSystem,
+    :final containingAddress,
+    :final addressedTo,
+    :final replyEndpoint,
+    :final conversationKind,
+    :final forTheAgent,
+    :final node,
+  ) =>
+    [
+      key.value,
+      addressInExternalSystem.value,
+      containingAddress?.value,
+      addressedTo?.value,
+      switch (replyEndpoint) {
+        RepliesUnderWebAddress(:final prefix) =>
+          '${prefix.origin}${prefix.pathPrefix}',
+        final other => '$other',
+      },
+      conversationKind.wire,
+      forTheAgent.name,
+      node.author.value,
+      node.source.value,
+      node.text,
+    ].join(' | '),
+  _ => event.runtimeType.toString(),
+};
 
 Map<String, Object?> repository() => {
   'id': 700000001,
@@ -379,7 +418,6 @@ void main() {
         mentions,
       );
     });
-
     test('a new issue or pull request mentions it in its title or body', () {
       final said = translate({
         ...opened('issue'),
@@ -408,5 +446,34 @@ void main() {
   test('a user id must be positive', () {
     expect(GitHubUserId.parse(0), isNull);
     expect(GitHubUserId.parse(-1), isNull);
+  });
+
+  group('an entry recorded raw, before the relay projected', () {
+    final deliveries = {
+      'a comment': issueComment(),
+      'a comment on a pull request': issueComment(onPullRequest: true),
+      'a comment that mentions the agent': issueComment(
+        body: 'Over to you, @intersyntactic-agent',
+      ),
+      "the agent's own comment": issueComment(by: agent.value),
+      'an edited comment': issueComment(action: 'edited'),
+      'a new issue': opened('issue'),
+      'a new pull request with no body': opened('pull_request', body: null),
+      'a push': {'ref': 'refs/heads/main', 'repository': repository()},
+    };
+    for (final MapEntry(key: name, value: delivery) in deliveries.entries) {
+      test('$name translates as its projection does', () {
+        final (_, raw) = translator.step(null, recordedRaw(delivery));
+        expect(describe(raw), describe(translate(delivery)));
+      });
+    }
+  });
+
+  test('a projection of a later version is nothing to admit', () {
+    final later = utf8.encode(jsonEncode({'github_said': 2, 'event': 'x'}));
+    expect(
+      translator.step(null, recordedBytes(later)).$2,
+      isA<NothingToAdmit>(),
+    );
   });
 }

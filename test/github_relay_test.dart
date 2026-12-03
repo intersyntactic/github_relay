@@ -2,10 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart';
+import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
+    show ConversationKind;
 import 'package:is_docking_station_api/is_docking_station_api.dart'
     show RelayedEvent;
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
 import 'package:test/test.dart';
 
@@ -19,16 +23,35 @@ Uint8List body(Map<String, Object?> payload) =>
 
 final issueOpened = body({
   'action': 'opened',
-  'issue': {'number': 7, 'title': 'a task'},
-  'repository': {'full_name': 'enspyrco/intersyntactic'},
+  'issue': {
+    'id': 3000000007,
+    'number': 7,
+    'title': 'a task',
+    'body': 'details',
+    'node_id': 'I_kwDOAAAAAA',
+    'html_url': 'https://github.com/enspyrco/intersyntactic/issues/7',
+    'user': {'id': 1144884, 'login': 'someone', 'avatar_url': 'https://x'},
+  },
+  'repository': {
+    'full_name': 'enspyrco/intersyntactic',
+    'url': 'https://api.github.com/repos/enspyrco/intersyntactic',
+    'visibility': 'private',
+    'description': 'never recorded',
+  },
+  'sender': {'id': 1144884, 'email': 'someone@example.com'},
 });
+
+/// What the relay records for a delivery, read back as JSON.
+JsonObject recordedJson(Uint8List entry, Kind kind) => JsonObject.decode(
+  utf8.decode(RelayedEvent.read(ObjectId.of(entry), kind, entry)!.bytes),
+);
 
 String signatureOf(List<int> b) => 'sha256=${secret.sign(b)}';
 
 HeaderCheck<GitHubOfferedSignature> headers(Map<String, String> h) =>
     check.checkHeaders(DeliveryHeaders(h), DateTime.utc(2026, 11, 24));
 
-BodyVerdict verdict(Uint8List b, {String? signature}) =>
+ProjectedVerdict verdict(Uint8List b, {String? signature}) =>
     switch (headers({'X-Hub-Signature-256': signature ?? signatureOf(b)})) {
       HeadersVouch(:final vouched) => check.checkBody(vouched, b),
       HeadersRefused(:final reason) => fail('headers refused: $reason'),
@@ -87,12 +110,30 @@ void main() {
 
   group('the body check', () {
     test('records a body whose HMAC holds', () {
-      expect(verdict(issueOpened), isA<Record>());
+      expect(verdict(issueOpened), isA<RecordProjection>());
+    });
+
+    test('records only what the translator reads, never the body', () {
+      final projection = (verdict(issueOpened) as RecordProjection).projection;
+      expect(projection, {
+        'github_said': 1,
+        'event': 'issues.opened',
+        'id': 3000000007,
+        'repository': 'enspyrco/intersyntactic',
+        'repository_url': 'https://api.github.com/repos/enspyrco/intersyntactic',
+        'number': 7,
+        'author': 1144884,
+        'text': 'a task\n\ndetails',
+        'kind': ConversationKind.privateChannel.wire,
+      });
+      final recorded = jsonEncode(projection);
+      expect(recorded, isNot(contains('example.com')));
+      expect(recorded, isNot(contains('never recorded')));
     });
 
     test('takes the digest in upper case', () {
       final upper = 'sha256=${secret.sign(issueOpened).toUpperCase()}';
-      expect(verdict(issueOpened, signature: upper), isA<Record>());
+      expect(verdict(issueOpened, signature: upper), isA<RecordProjection>());
     });
 
     test('refuses a body that is not the one signed', () {
@@ -107,12 +148,15 @@ void main() {
       );
     });
 
-    test('records a body that is not JSON: authenticity is all it checks', () {
-      expect(verdict(utf8.encode('payload=%7B%7D')), isA<Record>());
+    test('records a body that is not JSON as saying nothing', () {
+      expect(
+        (verdict(utf8.encode('payload=%7B%7D')) as RecordProjection).projection,
+        GitHubSaid.nothingSaid,
+      );
     });
 
     test('answers with no body: GitHub reads only the status', () {
-      expect((verdict(issueOpened) as Record).response, isNull);
+      expect((verdict(issueOpened) as RecordProjection).response, isNull);
     });
   });
 
@@ -127,7 +171,7 @@ void main() {
       logged = [];
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       url = Uri.parse('http://127.0.0.1:${server.port}/webhook/github');
-      RelayServer(
+      RelayServer.projecting(
         check: check,
         logbook: logbook.socket,
         path: githubRelayPath,
@@ -160,7 +204,7 @@ void main() {
       }
     }
 
-    test('records the exact bytes as github-event, then answers 200', () async {
+    test('records the projection as github-event, then answers 200', () async {
       final status = await post(issueOpened, {
         'X-Hub-Signature-256': signatureOf(issueOpened),
         'X-GitHub-Event': 'issues',
@@ -169,18 +213,28 @@ void main() {
       expect(status, 200);
       final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
       expect(kind.name, 'github-event');
-      final event = RelayedEvent.read(ObjectId.of(entry), kind, entry)!;
-      expect(event.bytes, issueOpened);
+      expect(
+        recordedJson(entry, kind),
+        (verdict(issueOpened) as RecordProjection).projection,
+      );
     });
 
-    test('records an event of any kind: there is no wake filter', () async {
-      final push = body({'ref': 'refs/heads/main', 'commits': <Object?>[]});
+    test('records any other event as a stub: there is no wake filter', () async {
+      final push = body({
+        'ref': 'refs/heads/main',
+        'commits': [
+          {
+            'author': {'email': 'someone@example.com'},
+          },
+        ],
+      });
       final status = await post(push, {
         'X-Hub-Signature-256': signatureOf(push),
         'X-GitHub-Event': 'push',
       });
       expect(status, 200);
-      expect(logbook.requests, hasLength(1));
+      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
+      expect(recordedJson(entry, kind), GitHubSaid.nothingSaid);
     });
 
     test('records nothing of an unsigned header', () async {

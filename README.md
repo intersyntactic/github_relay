@@ -1,9 +1,10 @@
 # is_github_relay
 
 GitHub's part of an [is_relay](https://pub.dev/packages/is_relay) relay.
-is_relay's `RelayServer` takes each webhook delivery, runs this package's
-check against the raw bytes, records every authentic one in the logbook as
-`github-event`, and answers 2xx only after that write. Readers get
+is_relay's `RelayServer.projecting` takes each webhook delivery, runs this
+package's check against the raw bytes, records a projection of every
+authentic one in the logbook as `github-event`, and answers 2xx only after
+that write. Readers get
 deliveries from the logbook; nothing is pushed to anyone. See is_relay's
 [DESIGN.md](https://github.com/intersyntactic/relay/blob/main/DESIGN.md)
 for why.
@@ -14,8 +15,20 @@ This package supplies:
   webhook secret, compared in constant time with `X-Hub-Signature-256`. It
   reads no other header. `X-GitHub-Event` and `X-GitHub-Delivery` are not
   covered by the signature, so a replayer could relabel a signed body with
-  them; the translator classifies a delivery from its signed bytes alone,
-  and gives `NothingToAdmit` for any shape it can't classify unambiguously.
+  them; a delivery is classified from its signed bytes alone.
+- **`GitHubSaid`**: what the check records in place of the body, and all
+  the translator reads. A new comment, issue or pull request is recorded as
+  its event, GitHub id, repository, issue number, author id, text and
+  visibility. Anything else (a push, an edit, a label, a body that can't be
+  read) is recorded as `{"github_said": 1}`, since a 2xx means recorded. On
+  real deliveries that's about 6% of the bytes, and the payload's other
+  fields, such as commit authors' email addresses, are never stored. The
+  translator still reads an entry recorded raw before this, the same way.
+  Recording less is for good: an event the translator learns to read later
+  (an edit, a review) can only be read from the release that projects it
+  on, never replayed from older entries. And a reader must understand a
+  projection version before any relay writes it, since a version-1 reader
+  takes a later version as nothing to admit, so deploy readers first.
 - **`RedeliverySweep`**: GitHub never redelivers a failed webhook by
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every
@@ -29,7 +42,7 @@ This package supplies:
   even if its bytes differ.
 
 ```dart
-final relay = RelayServer(
+final relay = RelayServer.projecting(
   check: GitHubDeliveryCheck(secret: GitHubWebhookSecret.parse(secret)!),
   logbook: LogbookSocket.parse('/run/logbook/write.sock')!,
   path: githubRelayPath,

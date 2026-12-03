@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.17.0
+
+- **Breaking:** the relay records a projection of each delivery, never its
+  body. `GitHubDeliveryCheck` is a `ChecksAndProjectsDeliveries`, run with
+  `RelayServer.projecting`. A new comment, issue or pull request is
+  recorded as a `GitHubSaid`: its event, GitHub id, repository, issue
+  number, author id, text and visibility. Anything else is recorded as
+  `{"github_said": 1}`. On real deliveries that's about 6% of the bytes,
+  and no other field of a payload is stored.
+- `GitHubEventTranslator` reads a projection, and still reads an entry
+  recorded raw before this one, the same way.
+- A delivery's `action` is parsed into a closed set, not compared as a
+  string.
+
 ## 0.16.0
 
 - **Breaking:** now requires is_relay `^0.14.0`, which is on
