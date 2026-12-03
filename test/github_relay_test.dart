@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:is_docking_station_api/is_docking_station_api.dart'
     show RelayedEvent;
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_logbook_client/is_logbook_client.dart' show ObjectId;
+import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_relay/is_relay.dart';
 import 'package:test/test.dart';
 
