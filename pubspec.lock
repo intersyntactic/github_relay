@@ -237,10 +237,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_relay
-      sha256: e20e7f18d2d2e9c0f4937243ebcc1a76c8b7f15d5034f488cba169aa8a50987d
+      sha256: "186ad936d3e8a5d4c71f259746ffe6381970eee0e874d0c2c7f024cc3a735a4d"
       url: "https://pub.dev"
     source: hosted
-    version: "0.15.1"
+    version: "0.16.0"
   is_relayed_event_vocabulary:
     dependency: "direct main"
     description:
