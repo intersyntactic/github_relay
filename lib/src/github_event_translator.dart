@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:html/dom.dart' show Element, Node, Text;
+import 'package:html/parser.dart' show parseFragment;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
@@ -8,6 +10,7 @@ import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEvent, RelayedEventSource;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, Origin, PathPrefix;
+import 'package:markdown/markdown.dart' show ExtensionSet, markdownToHtml;
 
 import 'github_delivery_check.dart' show githubEventSource;
 import 'github_said.dart' show GitHubSaid, GitHubUserId;
@@ -27,24 +30,49 @@ final class GitHubAppSlug {
 
   static final _slug = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]*$');
 
-  /// Whether [text] mentions this App: `@<slug>` or `@<slug>[bot]` as a
-  /// whole word, outside code and quoted lines. Not inside an address such
-  /// as `a@slug.io` or a path, and not where the name runs on, as in
-  /// `@slug-two`.
-  bool isMentionedIn(String text) =>
-      _mention.hasMatch(_withoutCodeOrQuotes(text));
+  /// Whether [text], GitHub-flavoured Markdown, mentions this App:
+  /// `@<slug>` or `@<slug>[bot]` as a whole word in what the rendered text
+  /// says, not in code, a link, a quote or an HTML comment. Not inside an
+  /// address such as `a@slug.io` or a path, and not where the name runs on,
+  /// as in `@slug-two`.
+  bool isMentionedIn(String text) {
+    final mention = _mention;
+    return _textSaidIn(
+      parseFragment(
+        markdownToHtml(text, extensionSet: ExtensionSet.gitHubFlavored),
+      ),
+    ).any(mention.hasMatch);
+  }
 
   RegExp get _mention => RegExp(
     '(?<![A-Za-z0-9_.\\-/@])@${RegExp.escape(value)}(?![A-Za-z0-9_\\-]|\\.[A-Za-z0-9])',
     caseSensitive: false,
   );
 
-  /// [text] without fenced blocks, code spans and `>` quoted lines, where
-  /// an `@name` is shown or quoted rather than said.
-  static String _withoutCodeOrQuotes(String text) => text
-      .replaceAll(RegExp(r'^\s*(```|~~~)[\s\S]*?^\s*\1', multiLine: true), ' ')
-      .replaceAll(RegExp(r'`[^`\n]*`'), ' ')
-      .replaceAll(RegExp(r'^\s*>.*$', multiLine: true), ' ');
+  /// Elements whose text is shown, linked or quoted rather than said: the
+  /// ones GitHub's own mention filter skips, and quotes.
+  static const _notSaidIn = {
+    'pre',
+    'code',
+    'a',
+    'style',
+    'script',
+    'blockquote',
+  };
+
+  /// The text nodes under [node] outside [_notSaidIn], as rendered HTML
+  /// holds them, so Markdown and inline HTML are read the same way.
+  static Iterable<String> _textSaidIn(Node node) sync* {
+    for (final child in node.nodes) {
+      switch (child) {
+        case Text(:final text):
+          yield text;
+        case Element(:final localName) when !_notSaidIn.contains(localName):
+          yield* _textSaidIn(child);
+        default:
+      }
+    }
+  }
 
   @override
   bool operator ==(Object other) =>
