@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.1
+
+- 0.16.0 on is_logbook_client 0.8.0, for the logbook 0.8.0 window. The lock
+  takes is_relay 0.14.1, is_logbook_client 0.8.0, is_logbook_format 0.2.0
+  and is_docking_station_api 0.18.1; the dev range on is_logbook_format
+  moves to `^0.2.0`, which the client needs. The relay only writes, and
+  the client's write path is unchanged; 0.8.0's change is in `tip`, which
+  the relay doesn't call.
+
 ## 0.16.0
 
 - **Breaking:** now requires is_relay `^0.14.0`, which is on
