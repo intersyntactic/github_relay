@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.1
+
+- A mention is found in the comment as GitHub renders it: the Markdown is
+  rendered to HTML (GitHub-flavoured, `package:markdown`), parsed
+  (`package:html`), and only text outside `pre`, `code`, `a`, `style`,
+  `script` and `blockquote` is searched. Before, three regexes over the raw
+  text took out code and quotes, and missed an unclosed fence, a closing
+  fence shorter than its opening, a double-backtick code span, an indented
+  code block, a lazily continued quote, inline `<code>`, `<pre>`, an HTML
+  comment and link text: a mention in any of those started an agent turn.
+
 ## 0.19.0
 
 - **Breaking:** now requires is_web_address_vocabulary `^0.2.0`,

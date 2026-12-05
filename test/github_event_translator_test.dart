@@ -413,6 +413,28 @@ void main() {
         neither,
       );
       expect(forTheAgent('> @intersyntactic-agent fix it\n\nagreed'), neither);
+      expect(forTheAgent('```\n@intersyntactic-agent never closed'), neither);
+      expect(forTheAgent('~~~~sh\nx\n~~~\n@intersyntactic-agent'), neither);
+      expect(forTheAgent('say ``@intersyntactic-agent` x`` here'), neither);
+      expect(forTheAgent('intro\n\n    @intersyntactic-agent help'), neither);
+      expect(forTheAgent('- item\n\n  > @intersyntactic-agent go'), neither);
+      expect(forTheAgent('> a\n@intersyntactic-agent lazily quoted'), neither);
+      expect(forTheAgent('<code>@intersyntactic-agent</code> x'), neither);
+      expect(forTheAgent('<pre>\n@intersyntactic-agent\n</pre>'), neither);
+      expect(forTheAgent('<!-- @intersyntactic-agent -->\n\nhi'), neither);
+      expect(forTheAgent('[@intersyntactic-agent](https://x.io)'), neither);
+    });
+
+    test('a mention in emphasis, a list or a summary is said', () {
+      expect(forTheAgent('**@intersyntactic-agent** please'), mentions);
+      expect(forTheAgent('- first\n- @intersyntactic-agent look'), mentions);
+      expect(
+        forTheAgent(
+          '<details><summary>@intersyntactic-agent</summary>\n\nx\n</details>',
+        ),
+        mentions,
+      );
+      expect(forTheAgent('`x` then @intersyntactic-agent'), mentions);
       expect(
         forTheAgent(
           '> @intersyntactic-agent fix it\n\n@intersyntactic-agent yes, please',
