@@ -189,10 +189,10 @@ packages:
     dependency: transitive
     description:
       name: is_logbook_client
-      sha256: e2888ef76c152aa24bd48175ab2cee292de7909eddf8693e2519581b52d850ec
+      sha256: d8af2b3e72d77118bad9cc86bede1c63a24de23e78715d50c8fb5ed37baabb43
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.0"
+    version: "0.8.0"
   is_logbook_format:
     dependency: "direct dev"
     description:
@@ -221,10 +221,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_relay
-      sha256: "20520ee26edc01069d41cf7471e855a11a0ff4353473bc450ec262353def5404"
+      sha256: e20e7f18d2d2e9c0f4937243ebcc1a76c8b7f15d5034f488cba169aa8a50987d
       url: "https://pub.dev"
     source: hosted
-    version: "0.15.0"
+    version: "0.15.1"
   is_relayed_event_vocabulary:
     dependency: "direct main"
     description:

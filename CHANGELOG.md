@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.1
+
+- The committed lock takes is_relay 0.15.1 and is_logbook_client 0.8.0
+  (from 0.15.0 and 0.7.0). Nothing in the pubspec's ranges changes: is_relay
+  0.15.1 is 0.15.0 on the newer client, and the client's write path, the
+  only part the relay uses, is the same.
+
 ## 0.18.0
 
 - **Breaking:** now requires is_relay `^0.15.0`, is_docking_station_api
