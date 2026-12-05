@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.0
+
+- **Breaking:** now requires is_web_address_vocabulary `^0.2.0`,
+  is_conversation_vocabulary `^0.5.0` and is_docking_station_api `^0.20.0`.
+  An `Origin` keeps its host in the URL Standard's form, and `Origin.parse`
+  refuses a non-decimal port, a non-ASCII domain and a trailing dot.
+- The translator writes only `RepliesUnderWebAddress` endpoints, whose JSON
+  is the same in is_conversation_vocabulary 0.5.0; the form 0.5.0 changes is
+  the pinned-body endpoint, which this package never writes.
+
 ## 0.18.1
 
 - The committed lock takes is_relay 0.15.1 and is_logbook_client 0.8.0

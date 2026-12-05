@@ -133,11 +133,11 @@ Map<String, Object?> opened(
 
 bool admits(ReplyEndpoint endpoint, String origin, String path) =>
     switch (endpoint) {
-      WebReplyEndpoint() => endpoint.admitsAddress(
+      RepliesUnderWebAddress() => endpoint.admitsAddress(
         Origin.parse(origin)!,
         WebPath.parse(path)!,
       ),
-      RepliesThroughDriverToAddress() => false,
+      RepliesWithPinnedBodyFields() || RepliesThroughDriverToAddress() => false,
     };
 
 void main() {
