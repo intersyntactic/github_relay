@@ -173,18 +173,18 @@ packages:
     dependency: "direct main"
     description:
       name: is_conversation_vocabulary
-      sha256: "6d5048ea2ecda99bac479b2dcfb7232ac638225ce68c3de017a8ed556eb5a990"
+      sha256: "952e96f085ecd1949da5c4091a30a5aebb98862195c0eac441d4532d10525845"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.3"
+    version: "0.5.0"
   is_docking_station_api:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "838baf4b93132e9660eb66f1961289afd102d5666b6142f32076f7c37d14cccd"
+      sha256: "1c6b3baea357fc43af1433e05223de7d70f99b87d9960eb0693e30be65c23767"
       url: "https://pub.dev"
     source: hosted
-    version: "0.19.0"
+    version: "0.20.0"
   is_logbook_client:
     dependency: transitive
     description:
@@ -205,18 +205,18 @@ packages:
     dependency: transitive
     description:
       name: is_model_vocabulary
-      sha256: "4c9c32df7f497c0632d275da310851a74411373078d7f24be62649e36a160d89"
+      sha256: "02e23c3cc3fdabe364d252b8c1e8b30493980c8b05e3ed148ad1f80963f3e808"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.1"
+    version: "0.6.0"
   is_outcome_vocabulary:
     dependency: transitive
     description:
       name: is_outcome_vocabulary
-      sha256: ddf762c8201ec6422a12ad10fd591015d875a31a718da54279203147e2e7e199
+      sha256: "29b413d48ab80ba78d1c491030e70115df9f3ab6e2a4bf5729571bce075a64bf"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.2.0"
   is_relay:
     dependency: "direct main"
     description:
@@ -245,10 +245,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_web_address_vocabulary
-      sha256: "25860bcb4c934b1ca99aae66bdbc532b9dcfdabee805bb020caef44218b3774f"
+      sha256: "8969394031187e9bfe3c00bd2d29681cc2bfc945320a227d4b4f2b3316906304"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.4"
+    version: "0.2.0"
   lints:
     dependency: "direct dev"
     description:
