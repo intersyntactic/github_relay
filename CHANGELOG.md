@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.2
+
+- The lock takes is_relay 0.14.2, is_logbook_client 0.9.0 and
+  is_logbook_format 0.2.3 (from 0.14.1, 0.8.0 and 0.2.0), for the logbook
+  0.8.0 window. No range changes. Client 0.9.0 reads the write socket's
+  answer with the format's `WriteAnswer`; the bytes sent are the same, and
+  this package uses none of the client's types.
+
 ## 0.16.1
 
 - 0.16.0 on is_logbook_client 0.8.0, for the logbook 0.8.0 window. The lock
