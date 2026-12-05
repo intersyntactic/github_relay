@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.0
+
+- **Breaking:** now requires is_relay `^0.16.0`. A minor, since
+  `GitHubDeliveryCheck` implements is_relay's `ChecksAndProjectsDeliveries`.
+  is_relay 0.16.0 adds no `RefusalStatus` case, so the sweep's switch is
+  unchanged.
+- Through is_relay: a body broken mid-read is answered 408, not 400, which
+  the sweep already resends; every 405 carries `allow: POST`.
+
 ## 0.19.1
 
 - A mention is found in the comment as GitHub renders it: the Markdown is
