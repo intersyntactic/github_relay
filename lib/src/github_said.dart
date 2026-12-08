@@ -100,10 +100,16 @@ enum _RepositoryVisibility {
       _RepositoryVisibility.values.asNameMap()[name];
 }
 
-/// A projection of a version this package doesn't read: written by a relay
-/// ahead of its translator, or behind it. Not a [FormatException], so the
-/// translator lets it stop the fold rather than decide the event as nothing.
-final class ProjectionVersionNotRead implements Exception {
+/// A projection this build doesn't read because a different build wrote it:
+/// a relay ahead of its translator, or behind it. Not a [FormatException],
+/// so the translator lets it stop the fold rather than decide the event as
+/// nothing, and a translator that reads it carries the fold on once deployed.
+sealed class ProjectionNotRead implements Exception {
+  const ProjectionNotRead();
+}
+
+/// A projection of a version this package doesn't read.
+final class ProjectionVersionNotRead extends ProjectionNotRead {
   const ProjectionVersionNotRead._(this.version);
 
   /// The version the projection names.
@@ -116,6 +122,21 @@ final class ProjectionVersionNotRead implements Exception {
   String toString() =>
       'ProjectionVersionNotRead: a github_said projection of version '
       '$version; this reads version $versionRead';
+}
+
+/// A projection of the version this package reads that names an event or a
+/// conversation kind this build doesn't know, as a relay built on a newer
+/// package or vocabulary writes.
+final class ProjectionCaseNotRead extends ProjectionNotRead {
+  const ProjectionCaseNotRead._(this.wire);
+
+  /// The case as the projection names it.
+  final String wire;
+
+  @override
+  String toString() =>
+      'ProjectionCaseNotRead: a github_said projection names $wire, '
+      'a case this build does not read';
 }
 
 /// A new issue, pull request or comment: what the translator reads from a
@@ -158,8 +179,9 @@ final class GitHubSaid {
 
   /// The projection [json] as something said, or null when it says
   /// nothing. Throws [ProjectionVersionNotRead] when it names a version
-  /// other than [_currentVersion], and [FormatException] when it names none
-  /// or doesn't hold what its version promises.
+  /// other than [_currentVersion], [ProjectionCaseNotRead] when it names an
+  /// event or kind this build doesn't know, and [FormatException] when it
+  /// names no version or a field doesn't have the shape its version promises.
   static GitHubSaid? fromProjection(JsonObject json) {
     final version = json.integer(_version);
     if (version != _currentVersion) {
@@ -167,11 +189,12 @@ final class GitHubSaid {
     }
     final wire = json.stringOrNull('event');
     if (wire == null) return null;
-    final event = GitHubSaidEvent.parse(wire);
-    final kind = ConversationKind.parse(json.string('kind'));
-    if (event == null || kind == null) {
-      throw const FormatException('a projection names an unknown case');
-    }
+    final event =
+        GitHubSaidEvent.parse(wire) ?? (throw ProjectionCaseNotRead._(wire));
+    final kindWire = json.string('kind');
+    final kind =
+        ConversationKind.parse(kindWire) ??
+        (throw ProjectionCaseNotRead._(kindWire));
     return GitHubSaid._(
       event: event,
       id: json.integer('id'),

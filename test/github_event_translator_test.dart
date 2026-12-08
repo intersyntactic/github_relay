@@ -325,7 +325,7 @@ void main() {
     }
   });
 
-  test('a body naming a key twice is nothing to admit', () {
+  test('a delivery naming a key twice is projected as nothing said', () {
     // jsonDecode keeps the last `body`; checked_json refuses the object, so
     // no one can hide one comment behind another inside a signed body.
     final twice = jsonEncode(issueComment()).replaceFirst(
@@ -334,8 +334,8 @@ void main() {
     );
     expect(twice, contains('"body":"shown"'));
     expect(
-      translator.step(null, recordedBytes(utf8.encode(twice))).$2,
-      isA<NothingToAdmit>(),
+      jsonEncode(GitHubSaid.projectionOf(utf8.encode(twice))),
+      jsonEncode(GitHubSaid.nothingSaid),
     );
   });
 
@@ -413,17 +413,17 @@ void main() {
       expect(forTheAgent('```\n@intersyntactic-agent never closed'), neither);
       expect(forTheAgent('~~~~sh\nx\n~~~\n@intersyntactic-agent'), neither);
       expect(forTheAgent('say ``@intersyntactic-agent` x`` here'), neither);
-      expect(forTheAgent('intro\n\n    @intersyntactic-agent help'), neither);
       expect(forTheAgent('- item\n\n  > @intersyntactic-agent go'), neither);
       expect(forTheAgent('<!-- @intersyntactic-agent -->\n\nhi'), neither);
     });
 
-    test('link text, inline HTML and a line after a quote are said, by '
-        'the rule', () {
+    test('link text, inline HTML, indented code and a line after a quote '
+        'are said, by the rule', () {
       expect(forTheAgent('> a\n@intersyntactic-agent not quoted'), mentions);
       expect(forTheAgent('<code>@intersyntactic-agent</code> x'), mentions);
       expect(forTheAgent('<pre>\n@intersyntactic-agent\n</pre>'), mentions);
       expect(forTheAgent('[@intersyntactic-agent](https://x.io)'), mentions);
+      expect(forTheAgent('intro\n\n    @intersyntactic-agent help'), mentions);
     });
 
     test('a mention in emphasis, a list or a summary is said', () {
@@ -500,6 +500,27 @@ void main() {
                 .having((e) => e.version, 'version', version)
                 .having((e) => e.versionRead, 'versionRead', 2),
           ),
+        );
+      }
+    });
+
+    test('an event or kind this build does not know stops the fold, never '
+        'decided as nothing', () {
+      for (final (field, wire) in [
+        ('event', 'discussion.created'),
+        ('kind', 'a-kind-from-a-newer-vocabulary'),
+      ]) {
+        expect(
+          () => translator.step(
+            null,
+            recordedBytes(
+              utf8.encode(jsonEncode({...projection, field: wire})),
+            ),
+          ),
+          throwsA(
+            isA<ProjectionCaseNotRead>().having((e) => e.wire, 'wire', wire),
+          ),
+          reason: field,
         );
       }
     });

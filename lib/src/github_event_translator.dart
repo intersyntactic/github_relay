@@ -30,8 +30,9 @@ final class GitHubAppSlug {
 
   /// Whether [text], GitHub-flavoured Markdown, mentions this App:
   /// `@<slug>` or `@<slug>[bot]` as a whole word in what the comment says
-  /// by [textSaidIn]'s rule: not in an HTML comment, fenced or indented
-  /// code, a code span, or a line starting with `>`.
+  /// by [textSaidIn]'s rule: not in an HTML comment, fenced code, a code
+  /// span, or a line whose first character, past spaces and list markers,
+  /// is `>`.
   /// Not inside an address such as `a@slug.io` or a path, and not where the
   /// name runs on, as in `@slug-two`. Linear in [text]'s length.
   bool isMentionedIn(String text) => isMentionedInPlainText(textSaidIn(text));
@@ -151,11 +152,11 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
         JsonObject.decode(utf8.decode(recorded.bytes)),
       );
     } on FormatException {
-      // A body no version reads. A projection of another version throws
-      // ProjectionVersionNotRead instead, which is let through: every
-      // translated event is a final decision, so nothing to admit would
-      // lose an event from a newer relay, while a stopped fold carries on
-      // from it once a translator that reads that version is deployed.
+      // A body no build reads. A projection another build wrote, of another
+      // version or naming an unknown case, throws ProjectionNotRead instead,
+      // which is let through: every translated event is a final decision,
+      // so nothing to admit would lose an event from a newer relay, while a
+      // stopped fold carries on once a translator that reads it is deployed.
       return (null, const NothingToAdmit());
     }
     if (said == null || said.author == agent) {

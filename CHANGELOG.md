@@ -8,20 +8,21 @@
   is read by the mention rule below; the title as plain text. The message
   the agent reads is still the title, then the body.
 - **Breaking:** the translator reads only a version-2 projection. A
-  projection of another version throws `ProjectionVersionNotRead`, which
-  stops the fold at that entry instead of deciding it, finally, as nothing
-  to admit; a body that isn't a projection at all is nothing to admit.
+  projection of another version throws `ProjectionVersionNotRead`, and one
+  naming an event or conversation kind this build doesn't know throws
+  `ProjectionCaseNotRead`; both are a `ProjectionNotRead`, which stops the
+  fold at that entry instead of deciding it, finally, as nothing to admit.
+  A body that isn't a projection at all is nothing to admit.
   `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone.
 - **Breaking:** a mention is decided by a fixed rule, not by rendering the
   comment. Hidden: HTML comments (to the first `-->`, or the end), fenced
   code, lines whose first character past spaces and list markers is `>`,
-  indented code, and code spans. Everything else counts, so link text,
+  and code spans. Everything else counts, so indented code, link text,
   `<code>`, `<pre>` and a line after a quote with no `>` of its own now
   mention, where 0.19.1 did not. A `_` next to the name makes it part of
-  another word, so `_@slug_` doesn't mention, while `**@slug**` does. A fence opens however far it is
-  indented, and a list item's text indented four or more columns after a
-  blank line is indented code, so it no longer mentions. The rule's work is linear in the
-  comment's length; 0.19.1's `package:markdown` and `package:html`
+  another word, so `_@slug_` doesn't mention, while `**@slug**` does. A
+  fence opens however far it is indented, and a backtick fence's line has
+  no other backtick. The rule's work is linear in the comment's length; 0.19.1's `package:markdown` and `package:html`
   overflowed their stacks on deeply nested input and took up to 52
   seconds on flat input under GitHub's 65,536-character limit. Neither is
   a dependency any more.

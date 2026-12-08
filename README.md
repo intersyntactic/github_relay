@@ -26,20 +26,22 @@ This package supplies:
   that's about 6% of the bytes, and the payload's other fields, such as
   commit authors' email addresses, are never stored. The translator reads
   only a projection of the version it writes. Any other version throws
-  `ProjectionVersionNotRead`, which stops the docking station's fold at
-  that entry rather than deciding it as nothing, since every decision is
-  final. A deploy starts a fresh logbook, and no published relay writes
-  another version (0.17.0 to 0.20.0, which wrote version 1, were never
-  published), so it fires only for a relay newer than its translator, and
-  the fold carries on once a translator that reads it is deployed.
+  `ProjectionVersionNotRead`, and an event or conversation kind it doesn't
+  know throws `ProjectionCaseNotRead` (both a `ProjectionNotRead`), which
+  stops the docking station's fold at that entry rather than deciding it
+  as nothing, since every decision is final. A deploy starts a fresh
+  logbook, and no published relay writes another version (0.17.0 to
+  0.20.0, which wrote version 1, were never published), so these fire only
+  for a relay newer than its translator, and the fold carries on once a
+  translator that reads it is deployed.
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
 - **Mentions**: `@<slug>` or `@<slug>[bot]`, as a whole word, in a title
   read as plain text, or in a body outside what this rule hides: HTML
   comments, fenced code, lines whose first character, past spaces and list
-  markers, is `>`, indented
-  code and code spans. Link text and inline HTML count. The rule is a
+  markers, is `>`, and code spans. Link text, inline HTML and indented
+  code count. The rule is a
   contract, not a renderer: where GitHub would show something
   differently, the rule decides. Its work is linear in the body's length,
   so no comment can stall or crash the translator. A mention decides only

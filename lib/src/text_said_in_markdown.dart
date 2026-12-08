@@ -9,19 +9,17 @@ library;
 /// 1. An HTML comment, from `<!--` to the first `-->` after it, or to the
 ///    end when none follows, is hidden wherever it is.
 /// 2. A fenced code block is hidden: a run of three or more backticks or
-///    tildes, after spaces and any list markers, up to a line holding a run
-///    of the same character at least as long and nothing else, or to the
-///    end.
+///    tildes, after spaces and any list markers, with no other backtick
+///    after a backtick run on its line, up to a line holding a run of the
+///    same character at least as long and nothing else, or to the end.
 /// 3. A quote line is hidden: one whose first character, after spaces and
 ///    any list markers, is `>`. A line after it that has no `>` is not.
-/// 4. Indented code is hidden: a line indented four or more columns that
-///    doesn't directly follow a line of text, so one after a blank line, a
-///    fence or a quote line, even in a list item.
-/// 5. A code span is hidden: a run of backticks up to the next run of the
+/// 4. A code span is hidden: a run of backticks up to the next run of the
 ///    same length in the same paragraph.
 ///
-/// Everything else is said, link text and inline HTML included. A space
-/// stands wherever hidden text was, so the words either side stay apart.
+/// Everything else is said, indented code, link text and inline HTML
+/// included: how far a line is indented hides nothing. A space stands
+/// wherever hidden text was, so the words either side stay apart.
 ///
 /// This is a rule, not a renderer: where GitHub would show something
 /// differently, the rule decides. Every step reads each character a fixed
@@ -36,10 +34,9 @@ String textSaidIn(String markdown) {
   }
 
   _Fence? fence;
-  var inParagraph = false;
   for (final raw in _withoutHtmlComments(markdown).split('\n')) {
     final line = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
-    final (:column, :at) = _indentEnd(line, 0, 0);
+    final at = _pastSpaces(line, 0);
 
     if (fence case final open?) {
       if (_closesFence(line, at, open)) fence = null;
@@ -47,27 +44,21 @@ String textSaidIn(String markdown) {
     }
     if (at == line.length) {
       endParagraph();
-      inParagraph = false;
       continue;
     }
-    // In the rule's order: a fence, however indented, before indented code.
     final content = _pastListMarkers(line, at);
     if (_fenceAt(line, content) case (final char, final length)?) {
       endParagraph();
-      inParagraph = false;
       fence = (char: char, length: length);
       continue;
     }
-    if (column >= 4 && !inParagraph) continue;
     if (content < line.length && line.codeUnitAt(content) == _gt) {
       endParagraph();
-      inParagraph = false;
       continue;
     }
     paragraph
       ..write(line.substring(at))
       ..write('\n');
-    inParagraph = true;
   }
   endParagraph();
   return said.toString();
@@ -91,9 +82,8 @@ bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
 bool _isSpaceOrTab(int c) => c == _space || c == _tab;
 
 /// [markdown] with each HTML comment, `<!--` to `-->`, made one space and
-/// the line ends it held, so the lines around it keep their breaks and the
-/// text after it gains no indent. A comment that never closes runs to the
-/// end.
+/// the line ends it held, so the words either side stay apart and the lines
+/// around it keep their breaks. A comment that never closes runs to the end.
 String _withoutHtmlComments(String markdown) {
   var open = markdown.indexOf('<!--');
   if (open < 0) return markdown;
@@ -114,23 +104,13 @@ String _withoutHtmlComments(String markdown) {
   return out.toString();
 }
 
-/// Where the spaces and tabs from [at] end in [line], and the column there,
-/// a tab moving to the next multiple of four.
-({int column, int at}) _indentEnd(String line, int at, int column) {
+/// Where the spaces and tabs from [at] end in [line].
+int _pastSpaces(String line, int at) {
   var i = at;
-  var col = column;
-  while (i < line.length) {
-    final c = line.codeUnitAt(i);
-    if (c == _space) {
-      col++;
-    } else if (c == _tab) {
-      col += 4 - col % 4;
-    } else {
-      break;
-    }
+  while (i < line.length && _isSpaceOrTab(line.codeUnitAt(i))) {
     i++;
   }
-  return (column: col, at: i);
+  return i;
 }
 
 /// Where [line]'s content starts from [at], past any list markers and the
@@ -142,7 +122,7 @@ int _pastListMarkers(String line, int at) {
     end != null;
     end = _listMarkerEnd(line, i)
   ) {
-    i = _indentEnd(line, end, 0).at;
+    i = _pastSpaces(line, end);
   }
   return i;
 }
@@ -196,7 +176,7 @@ bool _closesFence(String line, int at, _Fence fence) {
     end++;
   }
   if (end - at < fence.length) return false;
-  return _indentEnd(line, end, 0).at == line.length;
+  return _pastSpaces(line, end) == line.length;
 }
 
 /// Writes [s], one paragraph, into [said] with each code span made a space,

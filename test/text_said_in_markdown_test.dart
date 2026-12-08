@@ -37,7 +37,7 @@ void main() {
       expect(textSaidIn('```\nx\n```\n@slug'), _says);
     });
 
-    test('opened however far indented, before indented code is', () {
+    test('opened however far indented', () {
       expect(textSaidIn('    ```\n@slug\n```'), _hides);
       expect(textSaidIn('    ```\nx\n```\n@slug'), _says);
     });
@@ -64,18 +64,21 @@ void main() {
     });
   });
 
-  group('4. indented code is hidden', () {
-    test('four columns, after a blank line or at the start', () {
-      expect(textSaidIn('    @slug'), _hides);
-      expect(textSaidIn('a\n\n\t@slug'), _hides);
+  group('indentation hides nothing', () {
+    test('however far a line is indented', () {
+      expect(textSaidIn('    @slug'), _says);
+      expect(textSaidIn('a\n\n\t@slug'), _says);
+      expect(textSaidIn('- a\n\n      @slug'), _says);
     });
 
-    test('but an indented line continuing a paragraph is said', () {
-      expect(textSaidIn('a\n    @slug'), _says);
+    test('nor do the spaces that stand for HTML comments', () {
+      expect(textSaidIn('<!--a--><!--b--><!--c--><!--d-->@slug'), _says);
+      expect(textSaidIn('  <!-- context --> @slug'), _says);
+      expect(textSaidIn('intro\n\n   <!-- context -->@slug'), _says);
     });
   });
 
-  group('5. a code span is hidden', () {
+  group('4. a code span is hidden', () {
     test('closed by a run of the same length, across lines', () {
       expect(textSaidIn('`@slug`'), _hides);
       expect(textSaidIn('``a ` @slug``'), _hides);
