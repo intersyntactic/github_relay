@@ -154,7 +154,10 @@ final class GitHubSaid {
       event: event,
       id: json.integer('id'),
       repository: _repository(json.string('repository')),
-      apiRepository: _webAddress('repository_url', json.string('repository_url')),
+      apiRepository: _webAddress(
+        'repository_url',
+        json.string('repository_url'),
+      ),
       number: json.integer('number'),
       author: _userId(json.integer('author')),
       text: json.string('text'),
