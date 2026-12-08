@@ -25,8 +25,12 @@ This package supplies:
   `{"github_said": 2}`, since a 2xx means recorded. On real deliveries
   that's about 6% of the bytes, and the payload's other fields, such as
   commit authors' email addresses, are never stored. The translator reads
-  only a projection of the version it writes, and takes anything else as
-  nothing to admit, so a relay and its translator are deployed together.
+  only a projection of the version it writes. Any other version throws
+  `ProjectionVersionNotRead`, which stops the docking station's fold at
+  that entry rather than deciding it as nothing, since every decision is
+  final. So deploy the translator before the relay: the other order stops
+  the fold until the translator catches up, and then it carries on from
+  the same entry, losing nothing.
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.

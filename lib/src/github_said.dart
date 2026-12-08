@@ -100,6 +100,24 @@ enum _RepositoryVisibility {
       _RepositoryVisibility.values.asNameMap()[name];
 }
 
+/// A projection of a version this package doesn't read: written by a relay
+/// ahead of its translator, or behind it. Not a [FormatException], so the
+/// translator lets it stop the fold rather than decide the event as nothing.
+final class ProjectionVersionNotRead implements Exception {
+  const ProjectionVersionNotRead._(this.version);
+
+  /// The version the projection names.
+  final int version;
+
+  /// The version this package reads.
+  int get versionRead => GitHubSaid._currentVersion;
+
+  @override
+  String toString() =>
+      'ProjectionVersionNotRead: a github_said projection of version '
+      '$version; this reads version $versionRead';
+}
+
 /// A new issue, pull request or comment: what the translator reads from a
 /// delivery, and all the relay records of one.
 final class GitHubSaid {
@@ -139,11 +157,13 @@ final class GitHubSaid {
   static const _currentVersion = 2;
 
   /// The projection [json] as something said, or null when it says
-  /// nothing. Throws [FormatException] when it isn't a projection of
-  /// [_currentVersion].
+  /// nothing. Throws [ProjectionVersionNotRead] when it names a version
+  /// other than [_currentVersion], and [FormatException] when it names none
+  /// or doesn't hold what its version promises.
   static GitHubSaid? fromProjection(JsonObject json) {
-    if (json.integer(_version) != _currentVersion) {
-      throw const FormatException('not a version-2 github_said projection');
+    final version = json.integer(_version);
+    if (version != _currentVersion) {
+      throw ProjectionVersionNotRead._(version);
     }
     final wire = json.stringOrNull('event');
     if (wire == null) return null;

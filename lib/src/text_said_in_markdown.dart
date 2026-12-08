@@ -17,14 +17,13 @@ library;
 /// search for a closer resumes where the last one of its kind stopped, so no
 /// input costs more than a constant per character. Nothing recurses.
 String textSaidIn(String markdown) {
-  final lines = markdown.split('\n');
-  final references = _referenceLabels(lines);
-  final said = StringBuffer();
+  // Inline text is read once the whole comment is classified, since a link
+  // can name a definition that comes after it.
+  final inline = <String>[];
+  final references = <String>{};
   final paragraph = StringBuffer();
   void sayInline(String text) {
-    if (text.isEmpty) return;
-    _sayInline(text, references, said);
-    said.write('\n');
+    if (text.isNotEmpty) inline.add(text);
   }
 
   void endParagraph() {
@@ -39,7 +38,7 @@ String textSaidIn(String markdown) {
   var inParagraph = false;
   var inQuoteParagraph = false;
 
-  for (final raw in lines) {
+  for (final raw in markdown.split('\n')) {
     final line = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
 
     if (htmlBlockEnd case final end?) {
@@ -73,7 +72,7 @@ String textSaidIn(String markdown) {
       continue;
     }
 
-    final startsBlock = _startsBlock(line, at);
+    final startsBlock = _interruptsParagraph(line, at);
     while (lists.isNotEmpty && column < lists.last) {
       if (inParagraph && !startsBlock) break;
       lists.removeLast();
@@ -137,7 +136,9 @@ String textSaidIn(String markdown) {
         inQuoteParagraph = false;
         break;
       }
-      if (_listMarkerEnd(line, position) case final markerEnd?) {
+      if (_listMarkerEnd(line, position) case final markerEnd?
+          when !(firstOnLine && (inParagraph || inQuoteParagraph)) ||
+              _listItemInterrupts(line, position, markerEnd)) {
         endParagraph();
         inParagraph = false;
         inQuoteParagraph = false;
@@ -155,7 +156,12 @@ String textSaidIn(String markdown) {
         continue;
       }
       if (inQuoteParagraph) break;
-      if (!inParagraph && _referenceLabelAt(line, position) != null) break;
+      if (!inParagraph) {
+        if (_referenceDefinitionAt(line, position) case final label?) {
+          references.add(_normalisedLabel(label));
+          break;
+        }
+      }
       paragraph
         ..write(line.substring(position))
         ..write('\n');
@@ -164,6 +170,11 @@ String textSaidIn(String markdown) {
     }
   }
   endParagraph();
+  final said = StringBuffer();
+  for (final text in inline) {
+    _sayInline(text, references, said);
+    said.write('\n');
+  }
   return said.toString();
 }
 
@@ -221,15 +232,25 @@ bool _isAsciiPunctuation(int c) =>
 }
 
 /// Whether the text from [at] starts a block that ends a paragraph rather
-/// than continuing it lazily. Looks at a bounded stretch of [line], apart
-/// from the one thematic-break check per line.
-bool _startsBlock(String line, int at) =>
+/// than continuing it lazily. Reads [line] at most a few times over.
+bool _interruptsParagraph(String line, int at) =>
     line.codeUnitAt(at) == _gt ||
     _fenceAt(line, at) != null ||
     _htmlBlockEndFor(line, at) != null ||
     _headingTextAt(line, at) != null ||
-    _listMarkerEnd(line, at) != null ||
+    switch (_listMarkerEnd(line, at)) {
+      final markerEnd? => _listItemInterrupts(line, at, markerEnd),
+      null => false,
+    } ||
     _isThematicBreak(line, at);
+
+/// Whether the list item whose marker runs from [at] to [markerEnd] can
+/// interrupt a paragraph: it has content, and an ordered one starts at 1.
+bool _listItemInterrupts(String line, int at, int markerEnd) {
+  if (_indentEnd(line, markerEnd, 0).at == line.length) return false;
+  if (!_isDigit(line.codeUnitAt(at))) return true;
+  return int.parse(line.substring(at, markerEnd - 1)) == 1;
+}
 
 /// The fence character and run length when a code fence opens at [at].
 /// A backtick fence's info string holds no backtick.
@@ -268,7 +289,7 @@ const _rawHtmlBlocks = ['pre', 'script', 'style', 'textarea'];
   if (line.startsWith('<!--', at)) return ('-->', at + 4);
   for (final name in _rawHtmlBlocks) {
     final end = at + 1 + name.length;
-    if (_indexOfIgnoringAsciiCase(line, name, at + 1) == at + 1 &&
+    if (_startsWithIgnoringAsciiCase(line, name, at + 1) &&
         (end == line.length ||
             _isSpaceOrTab(line.codeUnitAt(end)) ||
             line.codeUnitAt(end) == _gt)) {
@@ -354,40 +375,76 @@ bool _quoteOpensParagraph(String line, int at) {
 /// The longest label a link reference may have.
 const _maxLabelLength = 999;
 
-/// The label a link reference definition at [at] defines: `[label]:`, the
-/// label holding no bracket.
-String? _referenceLabelAt(String line, int at) {
+/// The label of the link reference definition that fills [line] from [at],
+/// or null when it isn't one: `[label]:`, a destination, and optionally a
+/// quoted or parenthesised title, with nothing after. The label holds no
+/// bracket. A destination or title on a following line isn't read.
+String? _referenceDefinitionAt(String line, int at) {
   if (line.codeUnitAt(at) != _openBracket) return null;
   final limit = at + 1 + _maxLabelLength;
+  var close = -1;
   for (var i = at + 1; i < line.length && i <= limit; i++) {
     final c = line.codeUnitAt(i);
     if (c == _openBracket) return null;
     if (c == _closeBracket) {
-      if (i == at + 1 || i + 1 >= line.length) return null;
-      if (line.codeUnitAt(i + 1) != _colon) return null;
-      return line.substring(at + 1, i);
+      close = i;
+      break;
     }
   }
-  return null;
+  if (close <= at + 1 ||
+      close + 1 >= line.length ||
+      line.codeUnitAt(close + 1) != _colon) {
+    return null;
+  }
+  final destination = _indentEnd(line, close + 2, 0).at;
+  if (destination == line.length) return null;
+  var destinationEnd = destination;
+  if (line.codeUnitAt(destination) == _lt) {
+    destinationEnd = line.indexOf('>', destination);
+    if (destinationEnd < 0) return null;
+    destinationEnd++;
+  } else {
+    while (destinationEnd < line.length &&
+        !_isSpaceOrTab(line.codeUnitAt(destinationEnd))) {
+      destinationEnd++;
+    }
+  }
+  final title = _indentEnd(line, destinationEnd, 0).at;
+  if (title == line.length) return line.substring(at + 1, close);
+  if (title == destinationEnd) return null;
+  final closer = switch (line.codeUnitAt(title)) {
+    0x22 => 0x22, // "
+    0x27 => 0x27, // '
+    _openParen => _closeParen,
+    _ => -1,
+  };
+  var end = line.length;
+  while (end > title + 1 && _isSpaceOrTab(line.codeUnitAt(end - 1))) {
+    end--;
+  }
+  return closer >= 0 && end > title + 1 && line.codeUnitAt(end - 1) == closer
+      ? line.substring(at + 1, close)
+      : null;
 }
 
-/// The labels the definitions in [lines] define, normalised.
-Set<String> _referenceLabels(List<String> lines) {
-  final labels = <String>{};
-  for (final line in lines) {
-    final (:column, :at) = _indentEnd(line, 0, 0);
-    if (column > 3 || at == line.length) continue;
-    if (_referenceLabelAt(line, at) case final label?) {
-      labels.add(_normalisedLabel(label));
-    }
-  }
-  return labels;
-}
+final _whitespace = RegExp(r'\s+');
 
 /// [label] as CommonMark matches labels: trimmed, each run of whitespace a
 /// single space, without case.
 String _normalisedLabel(String label) =>
-    label.trim().split(RegExp(r'\s+')).join(' ').toLowerCase();
+    label.trim().split(_whitespace).join(' ').toLowerCase();
+
+/// Whether [pattern] (ASCII, lower case) starts in [s] at [at], ignoring
+/// ASCII case.
+bool _startsWithIgnoringAsciiCase(String s, String pattern, int at) {
+  if (at + pattern.length > s.length) return false;
+  for (var j = 0; j < pattern.length; j++) {
+    final c = s.codeUnitAt(at + j);
+    final p = pattern.codeUnitAt(j);
+    if (c != p && !(_isAsciiLetter(p) && (c | 0x20) == p)) return false;
+  }
+  return true;
+}
 
 /// Where [pattern] (ASCII, lower case) next starts in [s] at or after
 /// [from], ignoring ASCII case, or -1.
@@ -466,8 +523,97 @@ final class _BacktickRuns {
   }
 }
 
-/// Elements whose text GitHub shows, links or runs rather than says.
-const _hiddenElements = {'a', 'code', 'pre', 'script', 'style', 'textarea'};
+/// The `)` that closes each `(` in a paragraph, paired by nesting in one
+/// pass, backslash-escaped ones left out. Built on first use.
+final class _Parentheses {
+  _Parentheses(this._s);
+
+  final String _s;
+  List<int>? _closers;
+
+  /// Where the `)` closing the `(` at [open] is, or -1 when none does.
+  int closerOf(int open) => (_closers ??= _pair())[open];
+
+  List<int> _pair() {
+    final closers = List.filled(_s.length, -1);
+    final opens = <int>[];
+    var i = 0;
+    while (i < _s.length) {
+      final c = _s.codeUnitAt(i);
+      if (c == _backslash &&
+          i + 1 < _s.length &&
+          _isAsciiPunctuation(_s.codeUnitAt(i + 1))) {
+        i += 2;
+        continue;
+      }
+      if (c == _openParen) {
+        opens.add(i);
+      } else if (c == _closeParen && opens.isNotEmpty) {
+        closers[opens.removeLast()] = i;
+      }
+      i++;
+    }
+    return closers;
+  }
+}
+
+/// The next whitespace in a paragraph, for searches whose starting points
+/// only move forward, as [_NextFinder] searches for a string.
+final class _NextWhitespace {
+  _NextWhitespace(this._s);
+
+  final String _s;
+  int _lastFrom = -1;
+  int _lastFound = -1;
+
+  /// Where the next space, tab or line end at or after [from] is, or -1.
+  int from(int from) {
+    if (_lastFrom >= 0 &&
+        from >= _lastFrom &&
+        (_lastFound < 0 || _lastFound >= from)) {
+      return _lastFound;
+    }
+    _lastFrom = from;
+    var i = from;
+    while (i < _s.length && !_isWhitespace(_s.codeUnitAt(i))) {
+      i++;
+    }
+    return _lastFound = i < _s.length ? i : -1;
+  }
+}
+
+bool _isWhitespace(int c) => _isSpaceOrTab(c) || c == _newline;
+
+/// Where the whitespace from [at] in [s] ends.
+int _whitespaceEnd(String s, int at) {
+  var i = at;
+  while (i < s.length && _isWhitespace(s.codeUnitAt(i))) {
+    i++;
+  }
+  return i;
+}
+
+/// Elements whose text GitHub shows, links, quotes or runs rather than says.
+const _hiddenElements = {
+  'a',
+  'blockquote',
+  'code',
+  'pre',
+  'script',
+  'style',
+  'textarea',
+};
+
+/// The searches a paragraph's links need, each moving only forward.
+typedef _LinkSearches = ({
+  _Parentheses parentheses,
+  _NextWhitespace whitespace,
+  _NextFinder tagEnds,
+  _NextFinder lineEnds,
+  _NextFinder doubleQuotes,
+  _NextFinder singleQuotes,
+  _NextFinder bracketEnds,
+});
 
 /// An opening `[` or `![` not yet matched: where it is in the paragraph and
 /// in the said text.
@@ -480,11 +626,19 @@ void _sayInline(String s, Set<String> references, StringBuffer said) {
   final commentEnds = _NextFinder(s, '-->');
   final tagEnds = _NextFinder(s, '>');
   final lineEnds = _NextFinder(s, '\n');
-  final parenEnds = _NextFinder(s, ')');
-  final bracketEnds = _NextFinder(s, ']');
+  final links = (
+    parentheses: _Parentheses(s),
+    whitespace: _NextWhitespace(s),
+    tagEnds: _NextFinder(s, '>'),
+    lineEnds: _NextFinder(s, '\n'),
+    doubleQuotes: _NextFinder(s, '"'),
+    singleQuotes: _NextFinder(s, "'"),
+    bracketEnds: _NextFinder(s, ']'),
+  );
   final elementEnds = <String, _NextFinder>{};
   final opens = <_OpenBracket>[];
   var lastBracket = -1;
+  var openUnderscores = 0;
   void gap() => out.add(_space);
 
   var i = 0;
@@ -557,8 +711,7 @@ void _sayInline(String s, Set<String> references, StringBuffer said) {
           close: i,
           textIsLabel: hadBracketSince == open.at,
           references: references,
-          parenEnds: parenEnds,
-          bracketEnds: bracketEnds,
+          searches: links,
         );
         if (end == null) {
           out.add(c);
@@ -575,13 +728,25 @@ void _sayInline(String s, Set<String> references, StringBuffer said) {
         gap();
         i++;
 
+      // An `_` that can open emphasis, or close one that opened, is markup;
+      // any other, such as one inside a word or after a name, is text.
       case _underscore:
-        final intraword =
-            i > 0 &&
-            i + 1 < s.length &&
-            _isAsciiAlphanumeric(s.codeUnitAt(i - 1)) &&
-            _isAsciiAlphanumeric(s.codeUnitAt(i + 1));
-        out.add(intraword ? c : _space);
+        final before = i > 0 ? s.codeUnitAt(i - 1) : -1;
+        final after = i + 1 < s.length ? s.codeUnitAt(i + 1) : -1;
+        if (!_isAsciiAlphanumeric(before) &&
+            after >= 0 &&
+            !_isWhitespace(after)) {
+          openUnderscores++;
+          gap();
+        } else if (openUnderscores > 0 &&
+            before >= 0 &&
+            !_isWhitespace(before) &&
+            !_isAsciiAlphanumeric(after)) {
+          openUnderscores--;
+          gap();
+        } else {
+          out.add(c);
+        }
         i++;
 
       default:
@@ -646,24 +811,21 @@ int? _inlineHtmlEnd(
 
 /// Where the link or image whose text runs from the `[` at [open] to the
 /// `]` at [close] ends, or null when that text is plain: followed by
-/// `(destination)`, by `[label]` or `[]` naming a definition, or itself
-/// naming one. [textIsLabel] says no bracket comes between, as a label
-/// needs.
+/// `(destination title)`, by `[label]` or `[]` naming a definition, or
+/// itself naming one. [textIsLabel] says no bracket comes between, as a
+/// label needs.
 int? _linkEnd(
   String s, {
   required int open,
   required int close,
   required bool textIsLabel,
   required Set<String> references,
-  required _NextFinder parenEnds,
-  required _NextFinder bracketEnds,
+  required _LinkSearches searches,
 }) {
   final next = close + 1 < s.length ? s.codeUnitAt(close + 1) : -1;
-  if (next == _openParen) {
-    final end = parenEnds.from(close + 2);
-    return end < 0 ? null : end + 1;
-  }
+  if (next == _openParen) return _inlineLinkEnd(s, close + 1, searches);
   if (references.isEmpty) return null;
+  final bracketEnds = searches.bracketEnds;
   bool defined(int from, int to) =>
       to - from <= _maxLabelLength &&
       references.contains(_normalisedLabel(s.substring(from, to)));
@@ -676,4 +838,38 @@ int? _linkEnd(
     return named ? end + 1 : null;
   }
   return textIsLabel && defined(open + 1, close) ? close + 1 : null;
+}
+
+/// Where the inline link whose `(` is at [open] ends, or null when what
+/// follows isn't `(destination title)`. A destination is `<...>` on one
+/// line, or text with no whitespace whose parentheses pair up; a title is
+/// quoted or parenthesised, after whitespace. Every search is one of
+/// [searches], so this reads no stretch twice.
+int? _inlineLinkEnd(String s, int open, _LinkSearches searches) {
+  final closer = searches.parentheses.closerOf(open);
+  if (closer < 0) return null;
+  final destination = _whitespaceEnd(s, open + 1);
+  if (destination == closer) return closer + 1;
+  int destinationEnd;
+  if (s.codeUnitAt(destination) == _lt) {
+    final gt = searches.tagEnds.from(destination);
+    final line = searches.lineEnds.from(destination);
+    if (gt < 0 || gt > closer || (line >= 0 && line < gt)) return null;
+    destinationEnd = gt + 1;
+  } else {
+    final space = searches.whitespace.from(destination);
+    if (space < 0 || space > closer) return closer + 1;
+    destinationEnd = space;
+  }
+  final title = _whitespaceEnd(s, destinationEnd);
+  if (title == closer) return closer + 1;
+  if (title == destinationEnd) return null;
+  final titleEnd = switch (s.codeUnitAt(title)) {
+    0x22 => searches.doubleQuotes.from(title + 1), // "
+    0x27 => searches.singleQuotes.from(title + 1), // '
+    _openParen => searches.parentheses.closerOf(title),
+    _ => -1,
+  };
+  if (titleEnd < 0 || titleEnd >= closer) return null;
+  return _whitespaceEnd(s, titleEnd + 1) == closer ? closer + 1 : null;
 }

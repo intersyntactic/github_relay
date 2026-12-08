@@ -150,9 +150,11 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
         JsonObject.decode(utf8.decode(recorded.bytes)),
       );
     } on FormatException {
-      // Not a projection of the version this reads. The api has no way to
-      // say "can't read this" short of a throw, which would stop the fold
-      // at it on every start, so it is nothing to admit.
+      // A body no version reads. A projection of another version throws
+      // ProjectionVersionNotRead instead, which is let through: every
+      // translated event is a final decision, so nothing to admit would
+      // lose an event a caught-up translator can read, while a stopped fold
+      // carries on from it once one is deployed.
       return (null, const NothingToAdmit());
     }
     if (said == null || said.author == agent) {

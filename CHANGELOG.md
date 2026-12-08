@@ -7,17 +7,23 @@
   backticks or `<!--` can no longer hide a mention in the body. The body
   is read as Markdown; the title as plain text. The message the agent
   reads is still the title, then the body.
-- **Breaking:** the translator reads only a version-2 projection. An entry
-  recorded raw, or as a projection of another version, is nothing to
-  admit; `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone.
-  Deploy a relay and its translator together.
+- **Breaking:** the translator reads only a version-2 projection. A
+  projection of another version throws `ProjectionVersionNotRead`, which
+  stops the fold at that entry instead of deciding it, finally, as nothing
+  to admit; a body that isn't a projection at all is nothing to admit.
+  `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone. Deploy
+  the translator before the relay.
 - A mention is found by a scanner whose work is linear in the comment's
   length, in place of rendering it with `package:markdown` and
   `package:html`, which overflowed their stacks on deeply nested input and
   took up to 52 seconds on flat input under GitHub's 65,536-character
   limit. It reads the part of CommonMark that decides what is hidden;
-  every case 0.19.1 hides, it still hides. Neither package is a
-  dependency any more.
+  every case 0.19.1 hides, it still hides, HTML block quotes included.
+  Link destinations pair their parentheses and take no whitespace,
+  reference definitions count only where a paragraph could start and with
+  a destination, an ordered item interrupts a quote's lazy line only when
+  it starts at 1, and a lone `_` after a name stays part of it. Neither
+  package is a dependency any more.
 
 ## 0.20.0
 

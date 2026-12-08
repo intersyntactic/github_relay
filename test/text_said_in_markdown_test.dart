@@ -52,6 +52,37 @@ void main() {
     test('a tag left open across lines is not a tag', () {
       expect(textSaidIn('<b and\n@slug >'), contains('@slug'));
     });
+
+    test('a destination with whitespace makes no link', () {
+      expect(textSaidIn('[@slug](/my uri)'), contains('@slug'));
+    });
+
+    test('a definition without a destination, or with text after it', () {
+      expect(textSaidIn('[@slug]:'), contains('@slug'));
+      expect(textSaidIn('[@slug]: please help'), contains('@slug'));
+      expect(textSaidIn('[r]: /u @slug'), contains('@slug'));
+      expect(textSaidIn('[r]: /u "t" @slug'), contains('@slug'));
+    });
+
+    test('a definition in a fence defines nothing', () {
+      expect(
+        textSaidIn('[@slug]\n\n```\n[@slug]: /url\n```'),
+        contains('@slug'),
+      );
+    });
+
+    test('an underscore after a name, with no emphasis open, stays', () {
+      expect(textSaidIn('@slug_'), contains('@slug_'));
+      expect(textSaidIn('_@slug_'), contains(' @slug '));
+    });
+
+    test('an ordered item starting at 1 interrupts a quoted paragraph', () {
+      expect(textSaidIn('> the log says\n1. @slug do it'), contains('@slug'));
+    });
+
+    test('a line after a quoted fence is not lazy', () {
+      expect(textSaidIn('> ```\n@slug'), contains('@slug'));
+    });
   });
 
   group('not said', () {
@@ -60,7 +91,33 @@ void main() {
       expect(textSaidIn('[@slug][r]\n\n[r]: /u'), isNot(contains('@slug')));
       expect(textSaidIn('[@slug]\n\n[@SLUG]: /u'), isNot(contains('@slug')));
       expect(textSaidIn('[@slug][]\n\n[@slug]: /u'), isNot(contains('@slug')));
-      expect(textSaidIn('[r]: /u @slug'), isNot(contains('@slug')));
+      expect(
+        textSaidIn('[@slug][r]\n\n[r]: <a b> "t"'),
+        isNot(contains('@slug')),
+      );
+      expect(textSaidIn("[r]: /u '@slug'"), isNot(contains('@slug')));
+    });
+
+    test('a destination whose parentheses pair up, and a title', () {
+      expect(textSaidIn('[x](a(b)@slug)'), isNot(contains('@slug')));
+      expect(textSaidIn('[ok](w/A_(b) "@slug")'), isNot(contains('@slug')));
+      expect(textSaidIn('[x](<a b> (@slug))'), isNot(contains('@slug')));
+    });
+
+    test('an HTML block quote', () {
+      expect(
+        textSaidIn('<blockquote>@slug</blockquote>'),
+        isNot(contains('@slug')),
+      );
+    });
+
+    test('a lazy line a list item without content, or numbered past 1, '
+        "can't interrupt", () {
+      expect(
+        textSaidIn('> the log says\n2. @slug do it'),
+        isNot(contains('@slug')),
+      );
+      expect(textSaidIn('> a\n-\n@slug'), isNot(contains('@slug')));
     });
 
     test('autolinks and tag attributes', () {
@@ -106,6 +163,12 @@ void main() {
       'brackets': '${'[' * 32000}@slug${']' * 32000}',
       'open brackets': _filled('['),
       'open links': _filled('[a]('),
+      'open parentheses': '[a](${'(' * 32000}@slug${')' * 32000}',
+      'destinations with spaces': _filled('[a](b '),
+      'angle destinations': _filled('[a](<'),
+      'quoted titles': _filled('[a](b "'),
+      'parenthesised titles': _filled('[a](b ('),
+      'lazy quoted lines': '> a\n${'2. b\n' * 13000}@slug',
       'images': _filled('!['),
       'backtick runs': List.generate(360, (i) => '`' * i).join(' '),
       'angle brackets': _filled('<'),

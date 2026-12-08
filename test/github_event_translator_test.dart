@@ -485,9 +485,18 @@ void main() {
       expect(translateAs(2), isA<MessageSaid>());
     });
 
-    test('an earlier or later version is nothing to admit', () {
-      expect(translateAs(1), isA<NothingToAdmit>());
-      expect(translateAs(3), isA<NothingToAdmit>());
+    test('an earlier or later version stops the fold, never decided as '
+        'nothing', () {
+      for (final version in [1, 3]) {
+        expect(
+          () => translateAs(version),
+          throwsA(
+            isA<ProjectionVersionNotRead>()
+                .having((e) => e.version, 'version', version)
+                .having((e) => e.versionRead, 'versionRead', 2),
+          ),
+        );
+      }
     });
 
     test('a raw delivery is nothing to admit', () {
