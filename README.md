@@ -34,7 +34,7 @@ This package supplies:
   published), so these fire only for a relay newer than its translator,
   and the fold carries on once a translator that reads it is deployed. A
   relay and a translator from either side of a change in what is recorded
-  can't share a logbook: a translator from before 0.21.0 takes a version-2
+  don't share a logbook: a translator from before 0.21.0 takes a version-2
   projection as nothing to admit, and 0.21.0 takes the raw body a 0.16.x
   relay records as nothing to admit, both for good. See [Deploying a new
   version](#deploying-a-new-version).
@@ -111,17 +111,21 @@ When the module program first starts, every entry before it is decided
 as having come before the module started, and never translated, so the
 raw bodies a 0.16.x relay recorded are never read.
 
-From its second deploy on, a relay and translator change that alters what
-is recorded must leave the new translator no event the old relay recorded
-that is still undecided, since every decision is final:
+A change to what the relay records (a new projection version) starts a
+fresh logbook lifetime, and no translator keeps a reader for the old
+version. Every decision is final, so the old lifetime must have none left
+to make:
 
 1. Stop the old relay. GitHub then marks each delivery failed, rather than
    the relay recording it.
-2. Wait until every `github-event` entry has been decided. One decided
-   already is safe: its recorded decision stands.
-3. Deploy the new translator, then start the new relay.
+2. Wait until every `github-event` entry in the old lifetime has been
+   decided.
+3. Start the new lifetime with the new translator and the new relay.
 4. List the deliveries that failed between steps 1 and 3 and redeliver
    them by hand, rather than wait for the sweep.
+
+A translator change that keeps the projection version deploys onto the
+running logbook.
 
 The relay's limits, and why:
 
