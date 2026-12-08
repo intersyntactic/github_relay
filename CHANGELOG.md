@@ -14,6 +14,11 @@
   fold at that entry instead of deciding it, finally, as nothing to admit.
   A body that isn't a projection at all is nothing to admit.
   `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone.
+- **Breaking:** `GitHubSaid.apiRepository` is a `GitHubApiRepository`, an
+  `Origin` and a path, not a `Uri`. An address with an empty host, such
+  as `https:///repos/o/r`, passed the old check and then threw a
+  `StateError` from `Uri.origin` in the translator, stopping the fold for
+  good; it is now nothing to admit.
 - **Breaking:** a mention is decided by a fixed rule, not by rendering the
   comment. Hidden: HTML comments (to the first `-->`, or the end), fenced
   code, lines whose first character past spaces and list markers is `>`,

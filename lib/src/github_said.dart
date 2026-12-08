@@ -11,6 +11,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show EventKey;
 import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
+    show Origin;
 
 /// A GitHub account's numeric user id. The id never changes; a login can be
 /// renamed, and a GitHub App's bot login follows its app's slug.
@@ -59,6 +61,44 @@ final class GitHubRepository {
 
   @override
   String toString() => value;
+}
+
+/// A repository's address in a GitHub REST API, as `repository.url` names
+/// it, such as `https://api.github.com/repos/<owner>/<repo>`: an http(s)
+/// [origin] with a host, and a [path].
+final class GitHubApiRepository {
+  const GitHubApiRepository._(this.origin, this.path);
+
+  /// [s] as a repository's API address, or null unless it is an http(s)
+  /// address whose host [Origin] accepts.
+  static GitHubApiRepository? parse(String s) {
+    final uri = Uri.tryParse(s);
+    // Uri.origin throws on any other scheme or an empty host.
+    if (uri == null ||
+        uri.host.isEmpty ||
+        !(uri.isScheme('https') || uri.isScheme('http'))) {
+      return null;
+    }
+    final origin = Origin.parse(uri.origin);
+    return origin == null ? null : GitHubApiRepository._(origin, uri.path);
+  }
+
+  final Origin origin;
+
+  /// The path on [origin], such as `/repos/<owner>/<repo>`.
+  final String path;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GitHubApiRepository &&
+      other.origin == origin &&
+      other.path == path;
+
+  @override
+  int get hashCode => Object.hash(origin, path);
+
+  @override
+  String toString() => '$origin$path';
 }
 
 /// The three events that say something, each named as its event key starts.
@@ -199,7 +239,7 @@ final class GitHubSaid {
       event: event,
       id: json.integer('id'),
       repository: _repository(json.string('repository')),
-      apiRepository: _webAddress(
+      apiRepository: _apiRepository(
         'repository_url',
         json.string('repository_url'),
       ),
@@ -240,7 +280,7 @@ final class GitHubSaid {
     if (action == null || repo == null) return null;
     final fullName = _repository(repo.string('full_name'));
     final kind = _kindOf(repo);
-    final apiRepository = _webAddress('repository.url', repo.string('url'));
+    final apiRepository = _apiRepository('repository.url', repo.string('url'));
     switch ((
       action,
       json.objectOrNull('comment'),
@@ -284,7 +324,7 @@ final class GitHubSaid {
   static GitHubSaid _opened(
     GitHubSaidEvent event,
     GitHubRepository fullName,
-    Uri apiRepository,
+    GitHubApiRepository apiRepository,
     ConversationKind kind,
     JsonObject opened,
   ) {
@@ -301,18 +341,10 @@ final class GitHubSaid {
     );
   }
 
-  /// [s], the value of [field], as an http(s) address with a host. Checked
-  /// here, since `Uri.origin` throws a StateError, not a FormatException, on
-  /// anything else.
-  static Uri _webAddress(String field, String s) {
-    final uri = Uri.tryParse(s);
-    if (uri == null ||
-        !uri.hasAuthority ||
-        !(uri.isScheme('https') || uri.isScheme('http'))) {
-      throw FormatException('$field is not a web address');
-    }
-    return uri;
-  }
+  /// [s], the value of [field], as a repository's API address.
+  static GitHubApiRepository _apiRepository(String field, String s) =>
+      GitHubApiRepository.parse(s) ??
+      (throw FormatException('$field is not a web address'));
 
   static GitHubRepository _repository(String s) =>
       GitHubRepository.parse(s) ??
@@ -364,9 +396,8 @@ final class GitHubSaid {
 
   final GitHubRepository repository;
 
-  /// The repository in the REST API, such as
-  /// `https://api.github.com/repos/<owner>/<repo>`.
-  final Uri apiRepository;
+  /// The repository in the REST API.
+  final GitHubApiRepository apiRepository;
 
   /// The issue's or pull request's number.
   final int number;

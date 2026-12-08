@@ -313,6 +313,7 @@ void main() {
       'not a url',
       'mailto:a@b.c',
       '/repos/enspyrco/intersyntactic',
+      'https:///repos/enspyrco/intersyntactic',
     ]) {
       expect(
         translate({
@@ -523,6 +524,26 @@ void main() {
           reason: field,
         );
       }
+    });
+
+    test('a repository address with no host is nothing to admit, never a '
+        'throw', () {
+      expect(
+        translator
+            .step(
+              null,
+              recordedBytes(
+                utf8.encode(
+                  jsonEncode({
+                    ...projection,
+                    'repository_url': 'https:///repos/enspyrco/intersyntactic',
+                  }),
+                ),
+              ),
+            )
+            .$2,
+        isA<NothingToAdmit>(),
+      );
     });
 
     test('a raw delivery is nothing to admit', () {

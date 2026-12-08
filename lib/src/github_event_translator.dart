@@ -7,7 +7,7 @@ import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEvent, RelayedEventSource;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show AddressPrefix, Origin, PathPrefix;
+    show AddressPrefix, PathPrefix;
 
 import 'github_delivery_check.dart' show githubEventSource;
 import 'github_said.dart' show GitHubSaid, GitHubUserId;
@@ -179,19 +179,17 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   static MessageSaid? _event(GitHubSaid said, WhetherForTheAgent forTheAgent) {
     final GitHubSaid(:repository, :number, :apiRepository, :text) = said;
     final address = AddressInExternalSystem.parse('github:$repository#$number');
-    final origin = Origin.parse(apiRepository.origin);
     final thread = PathPrefix.parse('${apiRepository.path}/issues/$number/');
-    if (address == null ||
-        origin == null ||
-        thread == null ||
-        text.trim().isEmpty) {
+    if (address == null || thread == null || text.trim().isEmpty) {
       return null;
     }
     return MessageSaid(
       addressInExternalSystem: address,
       containingAddress: AddressInExternalSystem.parse('github:$repository'),
       addressedTo: null,
-      replyEndpoint: RepliesUnderWebAddress(AddressPrefix.of(origin, thread)),
+      replyEndpoint: RepliesUnderWebAddress(
+        AddressPrefix.of(apiRepository.origin, thread),
+      ),
       conversationKind: said.kind,
       forTheAgent: forTheAgent,
       key: said.key,

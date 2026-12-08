@@ -33,7 +33,9 @@ This package supplies:
   logbook, and no published relay writes another version (0.17.0 to
   0.20.0, which wrote version 1, were never published), so these fire only
   for a relay newer than its translator, and the fold carries on once a
-  translator that reads it is deployed.
+  translator that reads it is deployed. A translator from before 0.21.0
+  doesn't throw: it takes a version-2 projection as nothing to admit, for
+  good, so deploy the translator before the relay.
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
