@@ -101,16 +101,24 @@ whatever a guesser chose.
 
 ### Deploying a new version
 
-The logbook keeps running across a deploy: intersyntactic/infra swaps a
-source's translator onto the live logbook. Every translated event is a
-final decision, so a swap must leave the new translator no event the old
-relay recorded that is still undecided:
+Nothing runs the translator yet. The docking station builds in only the
+Teams and WhatsApp translators, and the GitHub module program that will
+run this one (as a program of its own, beside a logbook that keeps
+running) isn't written. Until it is, `github-event` entries are recorded
+and decided by no one, and deploying is deploying the relay alone.
+
+When the module program first starts, every entry before it is decided
+as having come before the module started, and never translated, so the
+raw bodies a 0.16.x relay recorded are never read.
+
+From its second deploy on, a relay and translator change that alters what
+is recorded must leave the new translator no event the old relay recorded
+that is still undecided, since every decision is final:
 
 1. Stop the old relay. GitHub then marks each delivery failed, rather than
    the relay recording it.
-2. Wait until the docking station has decided every event after its start
-   entry. Events it has already decided are safe: each time it starts it
-   translates them again, but it keeps the decision it recorded.
+2. Wait until every `github-event` entry has been decided. One decided
+   already is safe: its recorded decision stands.
 3. Deploy the new translator, then start the new relay.
 4. List the deliveries that failed between steps 1 and 3 and redeliver
    them by hand, rather than wait for the sweep.
