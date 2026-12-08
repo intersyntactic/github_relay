@@ -15,7 +15,8 @@ library;
 /// 3. A quote line is hidden: one whose first character, after spaces and
 ///    any list markers, is `>`. A line after it that has no `>` is not.
 /// 4. Indented code is hidden: a line indented four or more columns that
-///    doesn't continue a paragraph.
+///    doesn't directly follow a line of text, so one after a blank line, a
+///    fence or a quote line, even in a list item.
 /// 5. A code span is hidden: a run of backticks up to the next run of the
 ///    same length in the same paragraph.
 ///
@@ -49,18 +50,18 @@ String textSaidIn(String markdown) {
       inParagraph = false;
       continue;
     }
-    if (column >= 4 && !inParagraph) continue;
-
+    // In the rule's order: a fence, however indented, before indented code.
     final content = _pastListMarkers(line, at);
-    if (content < line.length && line.codeUnitAt(content) == _gt) {
-      endParagraph();
-      inParagraph = false;
-      continue;
-    }
     if (_fenceAt(line, content) case (final char, final length)?) {
       endParagraph();
       inParagraph = false;
       fence = (char: char, length: length);
+      continue;
+    }
+    if (column >= 4 && !inParagraph) continue;
+    if (content < line.length && line.codeUnitAt(content) == _gt) {
+      endParagraph();
+      inParagraph = false;
       continue;
     }
     paragraph

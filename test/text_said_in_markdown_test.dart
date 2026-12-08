@@ -37,6 +37,11 @@ void main() {
       expect(textSaidIn('```\nx\n```\n@slug'), _says);
     });
 
+    test('opened however far indented, before indented code is', () {
+      expect(textSaidIn('    ```\n@slug\n```'), _hides);
+      expect(textSaidIn('    ```\nx\n```\n@slug'), _says);
+    });
+
     test('opened after list markers', () {
       expect(textSaidIn('1. ```\n   @slug\n   ```'), _hides);
     });
