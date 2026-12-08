@@ -557,41 +557,42 @@ final class _Parentheses {
   }
 }
 
-/// The next whitespace in a paragraph, for searches whose starting points
-/// only move forward, as [_NextFinder] searches for a string.
-final class _NextWhitespace {
-  _NextWhitespace(this._s);
+/// Where each run of whitespace in a paragraph ends, and where the next one
+/// starts, from every position: one backward pass, built on first use, so
+/// links that share a destination's whitespace never walk it again.
+final class _Whitespace {
+  _Whitespace(this._s);
 
   final String _s;
-  int _lastFrom = -1;
-  int _lastFound = -1;
+  ({List<int> runEnd, List<int> next})? _table;
 
-  /// Where the next space, tab or line end at or after [from] is, or -1.
-  int from(int from) {
-    if (_lastFrom >= 0 &&
-        from >= _lastFrom &&
-        (_lastFound < 0 || _lastFound >= from)) {
-      return _lastFound;
+  /// Where the whitespace from [at] ends: [at] itself when none is there.
+  int endFrom(int at) => at >= _s.length ? _s.length : _built.runEnd[at];
+
+  /// Where the next space, tab or line end at or after [at] is, or -1.
+  int nextFrom(int at) => at >= _s.length ? -1 : _built.next[at];
+
+  ({List<int> runEnd, List<int> next}) get _built => _table ??= _build();
+
+  ({List<int> runEnd, List<int> next}) _build() {
+    final runEnd = List.filled(_s.length, 0);
+    final next = List.filled(_s.length, -1);
+    var end = _s.length;
+    var nextWhitespace = -1;
+    for (var i = _s.length - 1; i >= 0; i--) {
+      if (_isWhitespace(_s.codeUnitAt(i))) {
+        nextWhitespace = i;
+      } else {
+        end = i;
+      }
+      runEnd[i] = end;
+      next[i] = nextWhitespace;
     }
-    _lastFrom = from;
-    var i = from;
-    while (i < _s.length && !_isWhitespace(_s.codeUnitAt(i))) {
-      i++;
-    }
-    return _lastFound = i < _s.length ? i : -1;
+    return (runEnd: runEnd, next: next);
   }
 }
 
 bool _isWhitespace(int c) => _isSpaceOrTab(c) || c == _newline;
-
-/// Where the whitespace from [at] in [s] ends.
-int _whitespaceEnd(String s, int at) {
-  var i = at;
-  while (i < s.length && _isWhitespace(s.codeUnitAt(i))) {
-    i++;
-  }
-  return i;
-}
 
 /// Elements whose text GitHub shows, links, quotes or runs rather than says.
 const _hiddenElements = {
@@ -607,7 +608,7 @@ const _hiddenElements = {
 /// The searches a paragraph's links need, each moving only forward.
 typedef _LinkSearches = ({
   _Parentheses parentheses,
-  _NextWhitespace whitespace,
+  _Whitespace whitespace,
   _NextFinder tagEnds,
   _NextFinder lineEnds,
   _NextFinder doubleQuotes,
@@ -628,7 +629,7 @@ void _sayInline(String s, Set<String> references, StringBuffer said) {
   final lineEnds = _NextFinder(s, '\n');
   final links = (
     parentheses: _Parentheses(s),
-    whitespace: _NextWhitespace(s),
+    whitespace: _Whitespace(s),
     tagEnds: _NextFinder(s, '>'),
     lineEnds: _NextFinder(s, '\n'),
     doubleQuotes: _NextFinder(s, '"'),
@@ -848,7 +849,7 @@ int? _linkEnd(
 int? _inlineLinkEnd(String s, int open, _LinkSearches searches) {
   final closer = searches.parentheses.closerOf(open);
   if (closer < 0) return null;
-  final destination = _whitespaceEnd(s, open + 1);
+  final destination = searches.whitespace.endFrom(open + 1);
   if (destination == closer) return closer + 1;
   int destinationEnd;
   if (s.codeUnitAt(destination) == _lt) {
@@ -857,11 +858,11 @@ int? _inlineLinkEnd(String s, int open, _LinkSearches searches) {
     if (gt < 0 || gt > closer || (line >= 0 && line < gt)) return null;
     destinationEnd = gt + 1;
   } else {
-    final space = searches.whitespace.from(destination);
+    final space = searches.whitespace.nextFrom(destination);
     if (space < 0 || space > closer) return closer + 1;
     destinationEnd = space;
   }
-  final title = _whitespaceEnd(s, destinationEnd);
+  final title = searches.whitespace.endFrom(destinationEnd);
   if (title == closer) return closer + 1;
   if (title == destinationEnd) return null;
   final titleEnd = switch (s.codeUnitAt(title)) {
@@ -871,5 +872,7 @@ int? _inlineLinkEnd(String s, int open, _LinkSearches searches) {
     _ => -1,
   };
   if (titleEnd < 0 || titleEnd >= closer) return null;
-  return _whitespaceEnd(s, titleEnd + 1) == closer ? closer + 1 : null;
+  return searches.whitespace.endFrom(titleEnd + 1) == closer
+      ? closer + 1
+      : null;
 }
