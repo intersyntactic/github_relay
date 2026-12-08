@@ -414,11 +414,15 @@ void main() {
       expect(forTheAgent('say ``@intersyntactic-agent` x`` here'), neither);
       expect(forTheAgent('intro\n\n    @intersyntactic-agent help'), neither);
       expect(forTheAgent('- item\n\n  > @intersyntactic-agent go'), neither);
-      expect(forTheAgent('> a\n@intersyntactic-agent lazily quoted'), neither);
-      expect(forTheAgent('<code>@intersyntactic-agent</code> x'), neither);
-      expect(forTheAgent('<pre>\n@intersyntactic-agent\n</pre>'), neither);
       expect(forTheAgent('<!-- @intersyntactic-agent -->\n\nhi'), neither);
-      expect(forTheAgent('[@intersyntactic-agent](https://x.io)'), neither);
+    });
+
+    test('link text, inline HTML and a line after a quote are said, by '
+        'the rule', () {
+      expect(forTheAgent('> a\n@intersyntactic-agent not quoted'), mentions);
+      expect(forTheAgent('<code>@intersyntactic-agent</code> x'), mentions);
+      expect(forTheAgent('<pre>\n@intersyntactic-agent\n</pre>'), mentions);
+      expect(forTheAgent('[@intersyntactic-agent](https://x.io)'), mentions);
     });
 
     test('a mention in emphasis, a list or a summary is said', () {

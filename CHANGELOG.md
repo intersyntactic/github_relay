@@ -5,25 +5,23 @@
 - **Breaking:** the projection is version 2. An issue's or pull request's
   title is its own field, apart from the body, so a title such as three
   backticks or `<!--` can no longer hide a mention in the body. The body
-  is read as Markdown; the title as plain text. The message the agent
-  reads is still the title, then the body.
+  is read by the mention rule below; the title as plain text. The message
+  the agent reads is still the title, then the body.
 - **Breaking:** the translator reads only a version-2 projection. A
   projection of another version throws `ProjectionVersionNotRead`, which
   stops the fold at that entry instead of deciding it, finally, as nothing
   to admit; a body that isn't a projection at all is nothing to admit.
-  `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone. Deploy
-  the translator before the relay.
-- A mention is found by a scanner whose work is linear in the comment's
-  length, in place of rendering it with `package:markdown` and
-  `package:html`, which overflowed their stacks on deeply nested input and
-  took up to 52 seconds on flat input under GitHub's 65,536-character
-  limit. It reads the part of CommonMark that decides what is hidden;
-  every case 0.19.1 hides, it still hides, HTML block quotes included.
-  Link destinations pair their parentheses and take no whitespace,
-  reference definitions count only where a paragraph could start and with
-  a destination, an ordered item interrupts a quote's lazy line only when
-  it starts at 1, and a lone `_` after a name stays part of it. Neither
-  package is a dependency any more.
+  `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone.
+- **Breaking:** a mention is decided by a fixed rule, not by rendering the
+  comment. Hidden: HTML comments (to the first `-->`, or the end), fenced
+  code, lines whose first character past spaces and list markers is `>`,
+  indented code, and code spans. Everything else counts, so link text,
+  `<code>`, `<pre>` and a line after a quote with no `>` of its own now
+  mention, where 0.19.1 did not. The rule's work is linear in the
+  comment's length; 0.19.1's `package:markdown` and `package:html`
+  overflowed their stacks on deeply nested input and took up to 52
+  seconds on flat input under GitHub's 65,536-character limit. Neither is
+  a dependency any more.
 
 ## 0.20.0
 

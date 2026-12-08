@@ -28,16 +28,20 @@ This package supplies:
   only a projection of the version it writes. Any other version throws
   `ProjectionVersionNotRead`, which stops the docking station's fold at
   that entry rather than deciding it as nothing, since every decision is
-  final. So deploy the translator before the relay: the other order stops
-  the fold until the translator catches up, and then it carries on from
-  the same entry, losing nothing.
+  final. A deploy starts a fresh logbook, so it fires only when a relay is
+  newer than its translator.
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
-- **Mentions**: a body is read as GitHub would render its Markdown, by a
-  scanner whose work is linear in the body's length, so no
-  comment can stall or crash the translator; a title is read as plain
-  text.
+- **Mentions**: `@<slug>` or `@<slug>[bot]`, as a whole word, in a title
+  read as plain text, or in a body outside what this rule hides: HTML
+  comments, fenced code, lines whose first character is `>`, indented
+  code and code spans. Link text and inline HTML count. The rule is a
+  contract, not a renderer: where GitHub would show something
+  differently, the rule decides. Its work is linear in the body's length,
+  so no comment can stall or crash the translator. A mention decides only
+  whether a turn starts, and anyone who can comment can start one with a
+  plain `@<slug>`, so the rule trades precision for cost, never access.
 - **`RedeliverySweep`**: GitHub never redelivers a failed webhook by
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every

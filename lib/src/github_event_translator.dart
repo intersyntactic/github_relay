@@ -30,7 +30,8 @@ final class GitHubAppSlug {
 
   /// Whether [text], GitHub-flavoured Markdown, mentions this App:
   /// `@<slug>` or `@<slug>[bot]` as a whole word in what the comment says
-  /// (see [textSaidIn]), not in code, a link, a quote or an HTML comment.
+  /// by [textSaidIn]'s rule: not in an HTML comment, fenced or indented
+  /// code, a code span, or a line starting with `>`.
   /// Not inside an address such as `a@slug.io` or a path, and not where the
   /// name runs on, as in `@slug-two`. Linear in [text]'s length.
   bool isMentionedIn(String text) => isMentionedInPlainText(textSaidIn(text));
