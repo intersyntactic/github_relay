@@ -1,19 +1,17 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:html/dom.dart' show Element, Node, Text;
-import 'package:html/parser.dart' show parseFragment;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEvent, RelayedEventSource;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show AddressPrefix, Origin, PathPrefix;
-import 'package:markdown/markdown.dart' show ExtensionSet, markdownToHtml;
+    show AddressPrefix, PathPrefix;
 
 import 'github_delivery_check.dart' show githubEventSource;
 import 'github_said.dart' show GitHubSaid, GitHubUserId;
+import 'text_said_in_markdown.dart' show textSaidIn;
 
 /// A GitHub App's slug, the name its bot is mentioned by: `@<slug>`, its bot
 /// login being `<slug>[bot]`. Letters, digits and hyphens, compared
@@ -31,48 +29,54 @@ final class GitHubAppSlug {
   static final _slug = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]*$');
 
   /// Whether [text], GitHub-flavoured Markdown, mentions this App:
-  /// `@<slug>` or `@<slug>[bot]` as a whole word in what the rendered text
-  /// says, not in code, a link, a quote or an HTML comment. Not inside an
-  /// address such as `a@slug.io` or a path, and not where the name runs on,
-  /// as in `@slug-two`.
-  bool isMentionedIn(String text) {
-    final mention = _mention;
-    return _textSaidIn(
-      parseFragment(
-        markdownToHtml(text, extensionSet: ExtensionSet.gitHubFlavored),
-      ),
-    ).any(mention.hasMatch);
-  }
+  /// `@<slug>` or `@<slug>[bot]` as a whole word in what the comment says
+  /// by [textSaidIn]'s rule: not in an HTML comment, fenced code, a code
+  /// span, or a line whose first character, past spaces and list markers,
+  /// is `>`.
+  /// Not inside an address such as `a@slug.io` or a path, and not where the
+  /// name runs on, as in `@slug-two`. Linear in [text]'s length.
+  bool isMentionedIn(String text) => isMentionedInPlainText(textSaidIn(text));
 
-  RegExp get _mention => RegExp(
-    '(?<![A-Za-z0-9_.\\-/@])@${RegExp.escape(value)}(?![A-Za-z0-9_\\-]|\\.[A-Za-z0-9])',
-    caseSensitive: false,
-  );
-
-  /// Elements whose text is shown, linked or quoted rather than said: the
-  /// ones GitHub's own mention filter skips, and quotes.
-  static const _notSaidIn = {
-    'pre',
-    'code',
-    'a',
-    'style',
-    'script',
-    'blockquote',
-  };
-
-  /// The text nodes under [node] outside [_notSaidIn], as rendered HTML
-  /// holds them, so Markdown and inline HTML are read the same way.
-  static Iterable<String> _textSaidIn(Node node) sync* {
-    for (final child in node.nodes) {
-      switch (child) {
-        case Text(:final text):
-          yield text;
-        case Element(:final localName) when !_notSaidIn.contains(localName):
-          yield* _textSaidIn(child);
-        default:
-      }
+  /// Whether [text], read as written with no Markdown, mentions this App, as
+  /// [isMentionedIn] matches a mention. An issue's title is such text.
+  bool isMentionedInPlainText(String text) {
+    for (var at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
+      if (_mentionAt(text, at)) return true;
     }
+    return false;
   }
+
+  /// Whether the `@` at [at] in [said] starts a mention of this App.
+  bool _mentionAt(String said, int at) {
+    if (at > 0 && _continuesName(said.codeUnitAt(at - 1), before: true)) {
+      return false;
+    }
+    final end = at + 1 + value.length;
+    if (end > said.length) return false;
+    for (var i = 0; i < value.length; i++) {
+      final c = said.codeUnitAt(at + 1 + i);
+      final lower = c >= 0x41 && c <= 0x5A ? c | 0x20 : c;
+      if (lower != value.codeUnitAt(i)) return false;
+    }
+    if (end == said.length) return true;
+    final next = said.codeUnitAt(end);
+    if (_continuesName(next, before: false)) return false;
+    // A dot then a letter or digit is a domain, as in `@slug.io`.
+    return !(next == 0x2E &&
+        end + 1 < said.length &&
+        _isAsciiAlphanumeric(said.codeUnitAt(end + 1)));
+  }
+
+  /// Whether [c], next to a mention, makes it part of something longer:
+  /// a letter, digit, `_` or `-` either side, and `.`, `/` or `@` before.
+  static bool _continuesName(int c, {required bool before}) =>
+      _isAsciiAlphanumeric(c) ||
+      c == 0x5F ||
+      c == 0x2D ||
+      (before && (c == 0x2E || c == 0x2F || c == 0x40));
+
+  static bool _isAsciiAlphanumeric(int c) =>
+      (c >= 0x30 && c <= 0x39) || ((c | 0x20) >= 0x61 && (c | 0x20) <= 0x7A);
 
   @override
   bool operator ==(Object other) =>
@@ -103,8 +107,8 @@ final class GitHubAppSlug {
 /// and text, so `step` reads each one alone.
 ///
 /// The relay records a [GitHubSaid] projection of each delivery, not its
-/// body. An entry recorded raw, before the relay projected, is read from
-/// the body the same way the relay would have.
+/// body, and this reads only that projection, of the one version it
+/// writes.
 ///
 /// Addresses: `github:<owner>/<repo>#<number>` for a thread, inside
 /// `github:<owner>/<repo>`, the mission. Replies go under the thread's
@@ -144,20 +148,27 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   (Null, TranslatedEvent) step(Null state, RelayedEvent recorded) {
     final GitHubSaid? said;
     try {
-      final json = JsonObject.decode(utf8.decode(recorded.bytes));
-      said = GitHubSaid.isProjection(json)
-          ? GitHubSaid.fromProjection(json)
-          : GitHubSaid.fromDelivery(json);
+      said = GitHubSaid.fromProjection(
+        JsonObject.decode(utf8.decode(recorded.bytes)),
+      );
     } on FormatException {
-      // The relay records every authentic delivery, read or not, so this is
-      // a body that isn't what its shape promised: nothing to admit, rather
-      // than a fold that stops at it every time the docking station starts.
+      // A body no build reads. A projection another build wrote, of another
+      // version or naming an unknown case, throws ProjectionNotRead instead,
+      // which is let through: every translated event is a final decision,
+      // so nothing to admit would lose an event from a newer relay, while a
+      // stopped fold carries on once a translator that reads it is deployed.
       return (null, const NothingToAdmit());
     }
     if (said == null || said.author == agent) {
       return (null, const NothingToAdmit());
     }
-    final forTheAgent = agentSlug.isMentionedIn(said.text)
+    final mentioned =
+        agentSlug.isMentionedIn(said.body) ||
+        switch (said.title) {
+          final title? => agentSlug.isMentionedInPlainText(title),
+          null => false,
+        };
+    final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
         : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
     return (null, _event(said, forTheAgent) ?? const NothingToAdmit());
@@ -168,19 +179,17 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   static MessageSaid? _event(GitHubSaid said, WhetherForTheAgent forTheAgent) {
     final GitHubSaid(:repository, :number, :apiRepository, :text) = said;
     final address = AddressInExternalSystem.parse('github:$repository#$number');
-    final origin = Origin.parse(apiRepository.origin);
     final thread = PathPrefix.parse('${apiRepository.path}/issues/$number/');
-    if (address == null ||
-        origin == null ||
-        thread == null ||
-        text.trim().isEmpty) {
+    if (address == null || thread == null || text.trim().isEmpty) {
       return null;
     }
     return MessageSaid(
       addressInExternalSystem: address,
       containingAddress: AddressInExternalSystem.parse('github:$repository'),
       addressedTo: null,
-      replyEndpoint: RepliesUnderWebAddress(AddressPrefix.of(origin, thread)),
+      replyEndpoint: RepliesUnderWebAddress(
+        AddressPrefix.of(apiRepository.origin, thread),
+      ),
       conversationKind: said.kind,
       forTheAgent: forTheAgent,
       key: said.key,

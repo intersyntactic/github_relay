@@ -116,14 +116,15 @@ void main() {
     test('records only what the translator reads, never the body', () {
       final projection = (verdict(issueOpened) as RecordProjection).projection;
       expect(projection, {
-        'github_said': 1,
+        'github_said': 2,
         'event': 'issues.opened',
         'id': 3000000007,
         'repository': 'enspyrco/intersyntactic',
         'repository_url': 'https://api.github.com/repos/enspyrco/intersyntactic',
         'number': 7,
         'author': 1144884,
-        'text': 'a task\n\ndetails',
+        'title': 'a task',
+        'body': 'details',
         'kind': ConversationKind.privateChannel.wire,
       });
       final recorded = jsonEncode(projection);
@@ -262,13 +263,18 @@ void main() {
       expect(logbook.requests, isEmpty);
     });
 
-    test('refuses a body past the 2 MB cap with 413, signed or not', () async {
+    test('refuses a body past the 2 MB cap with 413 whatever signature '
+        'it names, and one naming none with 401 before reading it', () async {
       final large = Uint8List(githubMaxBodyBytes + 1);
-      final status = await post(large, {
+      final signed = await post(large, {
         'X-Hub-Signature-256': signatureOf(large),
       });
+      final forged = await post(large, {
+        'X-Hub-Signature-256': 'sha256=${'a' * 64}',
+      });
+      final unsigned = await post(large, {});
       expect(githubMaxBodyBytes, 2 * 1024 * 1024);
-      expect(status, 413);
+      expect((signed, forged, unsigned), (413, 413, 401));
       expect(logbook.requests, isEmpty);
     });
 

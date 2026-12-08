@@ -18,23 +18,44 @@ This package supplies:
   them; a delivery is classified from its signed bytes alone.
 - **`GitHubSaid`**: what the check records in place of the body, and all
   the translator reads. A new comment, issue or pull request is recorded as
-  its event, GitHub id, repository, issue number, author id, text and
-  visibility. Anything else (a push, an edit, a label, a body that can't be
-  read) is recorded as `{"github_said": 1}`, since a 2xx means recorded. On
-  real deliveries that's about 6% of the bytes, and the payload's other
-  fields, such as commit authors' email addresses, are never stored. The
-  translator still reads an entry recorded raw before this, the same way.
+  its event, GitHub id, repository, issue number, author id, title (an
+  issue's or pull request's, kept apart from the body so its Markdown
+  can't hide a mention there), body and visibility. Anything else (a push,
+  an edit, a label, a body that can't be read) is recorded as
+  `{"github_said": 2}`, since a 2xx means recorded. On real deliveries
+  that's about 6% of the bytes, and the payload's other fields, such as
+  commit authors' email addresses, are never stored. The translator reads
+  only a projection of the version it writes. Any other version throws
+  `ProjectionVersionNotRead`, and an event or conversation kind it doesn't
+  know throws `ProjectionCaseNotRead` (both a `ProjectionNotRead`), which
+  stops the docking station's fold at that entry rather than deciding it
+  as nothing, since every decision is final. A deploy starts a fresh
+  logbook, and no published relay writes another version (0.17.0 to
+  0.20.0, which wrote version 1, were never published), so these fire only
+  for a relay newer than its translator, and the fold carries on once a
+  translator that reads it is deployed. A translator from before 0.21.0
+  doesn't throw: it takes a version-2 projection as nothing to admit, for
+  good, so deploy the translator before the relay.
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
-  on, never replayed from older entries. And a reader must understand a
-  projection version before any relay writes it, since a version-1 reader
-  takes a later version as nothing to admit, so deploy readers first.
+  on, never replayed from older entries.
+- **Mentions**: `@<slug>` or `@<slug>[bot]`, as a whole word, in a title
+  read as plain text, or in a body outside what this rule hides: HTML
+  comments, fenced code, lines whose first character, past spaces and list
+  markers, is `>`, and code spans. Link text, inline HTML and indented
+  code count. The rule is a
+  contract, not a renderer: where GitHub would show something
+  differently, the rule decides. Its work is linear in the body's length,
+  so no comment can stall or crash the translator. A mention decides only
+  whether a turn starts, and anyone who can comment can start one with a
+  plain `@<slug>`, so the rule trades precision for cost, never access.
 - **`RedeliverySweep`**: GitHub never redelivers a failed webhook by
   itself. The sweep lists each hook's last 71 hours of attempts and asks
   GitHub to redeliver each delivery that no attempt delivered: on every
   pass after an answer that asked for another try (no answer, 408, 429,
-  5xx) or after a 401 or 404, and sparingly after any other 4xx (three
-  attempts in all, an hour apart). The sweep resends only what GitHub
+  5xx, or any status is_relay's `RefusalStatus` doesn't name) or after a
+  401 or 404, and sparingly after a 400, 403, 405 or 413 (three attempts
+  in all, an hour apart). The sweep resends only what GitHub
   itself signed and sent to the hook's URL, so a 401 means the relay's
   secret is wrong and a 404 that its path or the proxy is: config, not the
   delivery, and fixed however late, so those are retried until GitHub

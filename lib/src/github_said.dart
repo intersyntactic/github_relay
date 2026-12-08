@@ -11,6 +11,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show EventKey;
 import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
+    show Origin;
 
 /// A GitHub account's numeric user id. The id never changes; a login can be
 /// renamed, and a GitHub App's bot login follows its app's slug.
@@ -61,6 +63,44 @@ final class GitHubRepository {
   String toString() => value;
 }
 
+/// A repository's address in a GitHub REST API, as `repository.url` names
+/// it, such as `https://api.github.com/repos/<owner>/<repo>`: an http(s)
+/// [origin] with a host, and a [path].
+final class GitHubApiRepository {
+  const GitHubApiRepository._(this.origin, this.path);
+
+  /// [s] as a repository's API address, or null unless it is an http(s)
+  /// address whose host [Origin] accepts.
+  static GitHubApiRepository? parse(String s) {
+    final uri = Uri.tryParse(s);
+    // Uri.origin throws on any other scheme or an empty host.
+    if (uri == null ||
+        uri.host.isEmpty ||
+        !(uri.isScheme('https') || uri.isScheme('http'))) {
+      return null;
+    }
+    final origin = Origin.parse(uri.origin);
+    return origin == null ? null : GitHubApiRepository._(origin, uri.path);
+  }
+
+  final Origin origin;
+
+  /// The path on [origin], such as `/repos/<owner>/<repo>`.
+  final String path;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GitHubApiRepository &&
+      other.origin == origin &&
+      other.path == path;
+
+  @override
+  int get hashCode => Object.hash(origin, path);
+
+  @override
+  String toString() => '$origin$path';
+}
+
 /// The three events that say something, each named as its event key starts.
 enum GitHubSaidEvent {
   issueCommentCreated('issue_comment.created'),
@@ -100,6 +140,45 @@ enum _RepositoryVisibility {
       _RepositoryVisibility.values.asNameMap()[name];
 }
 
+/// A projection this build doesn't read because a different build wrote it:
+/// a relay ahead of its translator, or behind it. Not a [FormatException],
+/// so the translator lets it stop the fold rather than decide the event as
+/// nothing, and a translator that reads it carries the fold on once deployed.
+sealed class ProjectionNotRead implements Exception {
+  const ProjectionNotRead();
+}
+
+/// A projection of a version this package doesn't read.
+final class ProjectionVersionNotRead extends ProjectionNotRead {
+  const ProjectionVersionNotRead._(this.version);
+
+  /// The version the projection names.
+  final int version;
+
+  /// The version this package reads.
+  int get versionRead => GitHubSaid._currentVersion;
+
+  @override
+  String toString() =>
+      'ProjectionVersionNotRead: a github_said projection of version '
+      '$version; this reads version $versionRead';
+}
+
+/// A projection of the version this package reads that names an event or a
+/// conversation kind this build doesn't know, as a relay built on a newer
+/// package or vocabulary writes.
+final class ProjectionCaseNotRead extends ProjectionNotRead {
+  const ProjectionCaseNotRead._(this.wire);
+
+  /// The case as the projection names it.
+  final String wire;
+
+  @override
+  String toString() =>
+      'ProjectionCaseNotRead: a github_said projection names $wire, '
+      'a case this build does not read';
+}
+
 /// A new issue, pull request or comment: what the translator reads from a
 /// delivery, and all the relay records of one.
 final class GitHubSaid {
@@ -110,7 +189,8 @@ final class GitHubSaid {
     required this.apiRepository,
     required this.number,
     required this.author,
-    required this.text,
+    required this.title,
+    required this.body,
     required this.kind,
   });
 
@@ -119,7 +199,7 @@ final class GitHubSaid {
   /// one this can't read.
   static JsonObject projectionOf(Uint8List body) {
     try {
-      final said = fromDelivery(JsonObject.decode(utf8.decode(body)));
+      final said = _fromDelivery(JsonObject.decode(utf8.decode(body)));
       return said?.toProjection() ?? nothingSaid;
     } on FormatException {
       return nothingSaid;
@@ -128,39 +208,63 @@ final class GitHubSaid {
 
   /// The projection of a delivery that says nothing the translator reads.
   /// The relay records it all the same, since a 2xx means recorded.
-  static final nothingSaid = JsonObject.of({_version: 1});
+  static final nothingSaid = JsonObject.of({_version: _currentVersion});
 
-  /// Whether [json] is a projection, not a raw delivery recorded before
-  /// the relay projected.
-  static bool isProjection(JsonObject json) => json.has(_version);
-
-  /// The key that marks a projection, and its version.
+  /// The key that holds a projection's version.
   static const _version = 'github_said';
 
+  /// The version this writes and reads: 2, where an issue's or pull
+  /// request's title is kept apart from its body.
+  static const _currentVersion = 2;
+
   /// The projection [json] as something said, or null when it says
-  /// nothing. Throws [FormatException] when it isn't a version-1 projection.
+  /// nothing. Throws [ProjectionVersionNotRead] when it names a version
+  /// other than [_currentVersion], [ProjectionCaseNotRead] when it names an
+  /// event or kind this build doesn't know, and [FormatException] when it
+  /// names no version or a field doesn't have the shape its version promises.
   static GitHubSaid? fromProjection(JsonObject json) {
-    if (json.integer(_version) != 1) {
-      throw const FormatException('not a version-1 github_said projection');
+    final version = json.integer(_version);
+    if (version != _currentVersion) {
+      throw ProjectionVersionNotRead._(version);
     }
     final wire = json.stringOrNull('event');
     if (wire == null) return null;
-    final event = GitHubSaidEvent.parse(wire);
-    final kind = ConversationKind.parse(json.string('kind'));
-    if (event == null || kind == null) {
-      throw const FormatException('a projection names an unknown case');
-    }
+    final event =
+        GitHubSaidEvent.parse(wire) ?? (throw ProjectionCaseNotRead._(wire));
+    final kindWire = json.string('kind');
+    final kind =
+        ConversationKind.parse(kindWire) ??
+        (throw ProjectionCaseNotRead._(kindWire));
     return GitHubSaid._(
       event: event,
       id: json.integer('id'),
       repository: _repository(json.string('repository')),
-      apiRepository: _webAddress('repository_url', json.string('repository_url')),
+      apiRepository: _apiRepository(
+        'repository_url',
+        json.string('repository_url'),
+      ),
       number: json.integer('number'),
       author: _userId(json.integer('author')),
-      text: json.string('text'),
+      title: _titleOrNull(event, json.stringOrNull('title')),
+      body: json.string('body'),
       kind: kind,
     );
   }
+
+  /// [title] when [event] has one, as an issue or pull request does;
+  /// null for a comment. Throws [FormatException] when the two disagree.
+  static String? _titleOrNull(GitHubSaidEvent event, String? title) =>
+      switch ((event, title)) {
+        (GitHubSaidEvent.issueCommentCreated, null) => null,
+        (
+          GitHubSaidEvent.issuesOpened || GitHubSaidEvent.pullRequestOpened,
+          final String title,
+        ) =>
+          title,
+        _ => throw const FormatException(
+          'a title belongs to an issue or pull request, and only to one',
+        ),
+      };
 
   /// The raw delivery [json] as something said, or null when it is some
   /// other event. Throws [FormatException] when it has the shape of one but
@@ -169,14 +273,14 @@ final class GitHubSaid {
   /// `X-GitHub-Event` sits outside the HMAC, so an event is told by the
   /// signed body's shape: an `action`, and which of `comment`, `issue` and
   /// `pull_request` it carries.
-  static GitHubSaid? fromDelivery(JsonObject json) {
+  static GitHubSaid? _fromDelivery(JsonObject json) {
     final name = json.stringOrNull('action');
     final action = name == null ? null : _Action.parse(name);
     final repo = json.objectOrNull('repository');
     if (action == null || repo == null) return null;
     final fullName = _repository(repo.string('full_name'));
     final kind = _kindOf(repo);
-    final apiRepository = _webAddress('repository.url', repo.string('url'));
+    final apiRepository = _apiRepository('repository.url', repo.string('url'));
     switch ((
       action,
       json.objectOrNull('comment'),
@@ -192,7 +296,8 @@ final class GitHubSaid {
           apiRepository: apiRepository,
           number: issue.integer('number'),
           author: _author(comment),
-          text: comment.stringOrNull('body') ?? '',
+          title: null,
+          body: comment.stringOrNull('body') ?? '',
           kind: kind,
         );
       case (_Action.opened, null, final issue?, null, false):
@@ -219,12 +324,10 @@ final class GitHubSaid {
   static GitHubSaid _opened(
     GitHubSaidEvent event,
     GitHubRepository fullName,
-    Uri apiRepository,
+    GitHubApiRepository apiRepository,
     ConversationKind kind,
     JsonObject opened,
   ) {
-    final body = opened.stringOrNull('body') ?? '';
-    final title = opened.string('title');
     return GitHubSaid._(
       event: event,
       id: opened.integer('id'),
@@ -232,23 +335,16 @@ final class GitHubSaid {
       apiRepository: apiRepository,
       number: opened.integer('number'),
       author: _author(opened),
-      text: body.isEmpty ? title : '$title\n\n$body',
+      title: opened.string('title'),
+      body: opened.stringOrNull('body') ?? '',
       kind: kind,
     );
   }
 
-  /// [s], the value of [field], as an http(s) address with a host. Checked
-  /// here, since `Uri.origin` throws a StateError, not a FormatException, on
-  /// anything else.
-  static Uri _webAddress(String field, String s) {
-    final uri = Uri.tryParse(s);
-    if (uri == null ||
-        !uri.hasAuthority ||
-        !(uri.isScheme('https') || uri.isScheme('http'))) {
-      throw FormatException('$field is not a web address');
-    }
-    return uri;
-  }
+  /// [s], the value of [field], as a repository's API address.
+  static GitHubApiRepository _apiRepository(String field, String s) =>
+      GitHubApiRepository.parse(s) ??
+      (throw FormatException('$field is not a web address'));
 
   static GitHubRepository _repository(String s) =>
       GitHubRepository.parse(s) ??
@@ -281,14 +377,15 @@ final class GitHubSaid {
 
   /// This as the relay records it.
   JsonObject toProjection() => JsonObject.of({
-    _version: 1,
+    _version: _currentVersion,
     'event': event.wire,
     'id': id,
     'repository': repository.value,
     'repository_url': apiRepository.toString(),
     'number': number,
     'author': author.value,
-    'text': text,
+    'title': ?title,
+    'body': body,
     'kind': kind.wire,
   });
 
@@ -299,17 +396,28 @@ final class GitHubSaid {
 
   final GitHubRepository repository;
 
-  /// The repository in the REST API, such as
-  /// `https://api.github.com/repos/<owner>/<repo>`.
-  final Uri apiRepository;
+  /// The repository in the REST API.
+  final GitHubApiRepository apiRepository;
 
   /// The issue's or pull request's number.
   final int number;
 
   final GitHubUserId author;
 
-  /// A comment's body, or an issue's or pull request's title and body.
-  final String text;
+  /// An issue's or pull request's title, read as plain text; null for a
+  /// comment, which has none.
+  final String? title;
+
+  /// A comment's, issue's or pull request's body, GitHub-flavoured
+  /// Markdown, empty when it has none.
+  final String body;
+
+  /// The message as the agent reads it: the title, if any, then the body.
+  String get text => switch (title) {
+    null => body,
+    final title when body.isEmpty => title,
+    final title => '$title\n\n$body',
+  };
 
   /// Who may read the thread, from the repository's visibility.
   final ConversationKind kind;

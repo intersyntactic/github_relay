@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.21.0
+
+- **Breaking:** the projection is version 2. An issue's or pull request's
+  title is its own field, apart from the body, so a title such as three
+  backticks or `<!--` can no longer hide a mention in the body. The body
+  is read by the mention rule below; the title as plain text. The message
+  the agent reads is still the title, then the body.
+- **Breaking:** the translator reads only a version-2 projection. A
+  projection of another version throws `ProjectionVersionNotRead`, and one
+  naming an event or conversation kind this build doesn't know throws
+  `ProjectionCaseNotRead`; both are a `ProjectionNotRead`, which stops the
+  fold at that entry instead of deciding it, finally, as nothing to admit.
+  A body that isn't a projection at all is nothing to admit.
+  `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone.
+- **Breaking:** `GitHubSaid.apiRepository` is a `GitHubApiRepository`, an
+  `Origin` and a path, not a `Uri`. An address with an empty host, such
+  as `https:///repos/o/r`, passed the old check and then threw a
+  `StateError` from `Uri.origin` in the translator, stopping the fold for
+  good; it is now nothing to admit.
+- **Breaking:** a mention is decided by a fixed rule, not by rendering the
+  comment. Hidden: HTML comments (to the first `-->`, or the end), fenced
+  code, lines whose first character past spaces and list markers is `>`,
+  and code spans. Everything else counts, so indented code, link text,
+  `<code>`, `<pre>` and a line after a quote with no `>` of its own now
+  mention, where 0.19.1 did not. A `_` next to the name makes it part of
+  another word, so `_@slug_` doesn't mention, while `**@slug**` does. A
+  fence opens however far it is indented, and a backtick fence's line has
+  no other backtick. The rule's work is linear in the comment's length; 0.19.1's `package:markdown` and `package:html`
+  overflowed their stacks on deeply nested input and took up to 52
+  seconds on flat input under GitHub's 65,536-character limit. Neither is
+  a dependency any more.
+
 ## 0.20.0
 
 - **Breaking:** now requires is_relay `^0.16.0`. A minor, since
