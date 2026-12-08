@@ -469,6 +469,32 @@ void main() {
     });
   });
 
+  test("a repository is within GitHub's limits: owner 39, name 100", () {
+    expect(GitHubRepository.parse('${'o' * 39}/${'r' * 100}'), isNotNull);
+    expect(GitHubRepository.parse('${'o' * 40}/r'), isNull);
+    expect(GitHubRepository.parse('o/${'r' * 101}'), isNull);
+  });
+
+  test('a repository past those limits is nothing to admit, never a throw', () {
+    expect(
+      translate({
+        ...issueComment(),
+        'repository': {...repository(), 'full_name': 'o/${'r' * 500}'},
+      }),
+      isA<NothingToAdmit>(),
+    );
+    expect(
+      translate({
+        ...issueComment(),
+        'repository': {
+          ...repository(),
+          'full_name': '${'o' * 39}/${'r' * 100}',
+        },
+      }),
+      isA<MessageSaid>(),
+    );
+  });
+
   test('a user id must be positive', () {
     expect(GitHubUserId.parse(0), isNull);
     expect(GitHubUserId.parse(-1), isNull);
