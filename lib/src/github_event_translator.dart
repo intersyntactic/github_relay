@@ -33,10 +33,13 @@ final class GitHubAppSlug {
   /// (see [textSaidIn]), not in code, a link, a quote or an HTML comment.
   /// Not inside an address such as `a@slug.io` or a path, and not where the
   /// name runs on, as in `@slug-two`. Linear in [text]'s length.
-  bool isMentionedIn(String text) {
-    final said = textSaidIn(text);
-    for (var at = said.indexOf('@'); at >= 0; at = said.indexOf('@', at + 1)) {
-      if (_mentionAt(said, at)) return true;
+  bool isMentionedIn(String text) => isMentionedInPlainText(textSaidIn(text));
+
+  /// Whether [text], read as written with no Markdown, mentions this App, as
+  /// [isMentionedIn] matches a mention. An issue's title is such text.
+  bool isMentionedInPlainText(String text) {
+    for (var at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
+      if (_mentionAt(text, at)) return true;
     }
     return false;
   }
@@ -102,8 +105,8 @@ final class GitHubAppSlug {
 /// and text, so `step` reads each one alone.
 ///
 /// The relay records a [GitHubSaid] projection of each delivery, not its
-/// body. An entry recorded raw, before the relay projected, is read from
-/// the body the same way the relay would have.
+/// body, and this reads only that projection, of the one version it
+/// writes.
 ///
 /// Addresses: `github:<owner>/<repo>#<number>` for a thread, inside
 /// `github:<owner>/<repo>`, the mission. Replies go under the thread's
@@ -143,20 +146,25 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   (Null, TranslatedEvent) step(Null state, RelayedEvent recorded) {
     final GitHubSaid? said;
     try {
-      final json = JsonObject.decode(utf8.decode(recorded.bytes));
-      said = GitHubSaid.isProjection(json)
-          ? GitHubSaid.fromProjection(json)
-          : GitHubSaid.fromDelivery(json);
+      said = GitHubSaid.fromProjection(
+        JsonObject.decode(utf8.decode(recorded.bytes)),
+      );
     } on FormatException {
-      // The relay records every authentic delivery, read or not, so this is
-      // a body that isn't what its shape promised: nothing to admit, rather
-      // than a fold that stops at it every time the docking station starts.
+      // Not a projection of the version this reads. The api has no way to
+      // say "can't read this" short of a throw, which would stop the fold
+      // at it on every start, so it is nothing to admit.
       return (null, const NothingToAdmit());
     }
     if (said == null || said.author == agent) {
       return (null, const NothingToAdmit());
     }
-    final forTheAgent = agentSlug.isMentionedIn(said.text)
+    final mentioned =
+        agentSlug.isMentionedIn(said.body) ||
+        switch (said.title) {
+          final title? => agentSlug.isMentionedInPlainText(title),
+          null => false,
+        };
+    final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
         : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
     return (null, _event(said, forTheAgent) ?? const NothingToAdmit());

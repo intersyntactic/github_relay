@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.21.0
+
+- **Breaking:** the projection is version 2. An issue's or pull request's
+  title is its own field, apart from the body, so a title such as three
+  backticks or `<!--` can no longer hide a mention in the body. The body
+  is read as Markdown; the title as plain text. The message the agent
+  reads is still the title, then the body.
+- **Breaking:** the translator reads only a version-2 projection. An entry
+  recorded raw, or as a projection of another version, is nothing to
+  admit; `GitHubSaid.fromDelivery` and `GitHubSaid.isProjection` are gone.
+  Deploy a relay and its translator together.
+- A mention is found by a scanner whose work is linear in the comment's
+  length, in place of rendering it with `package:markdown` and
+  `package:html`, which overflowed their stacks on deeply nested input and
+  took up to 52 seconds on flat input under GitHub's 65,536-character
+  limit. It reads the part of CommonMark that decides what is hidden;
+  every case 0.19.1 hides, it still hides. Neither package is a
+  dependency any more.
+
 ## 0.20.0
 
 - **Breaking:** now requires is_relay `^0.16.0`. A minor, since

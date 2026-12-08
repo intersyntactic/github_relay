@@ -110,7 +110,8 @@ final class GitHubSaid {
     required this.apiRepository,
     required this.number,
     required this.author,
-    required this.text,
+    required this.title,
+    required this.body,
     required this.kind,
   });
 
@@ -119,7 +120,7 @@ final class GitHubSaid {
   /// one this can't read.
   static JsonObject projectionOf(Uint8List body) {
     try {
-      final said = fromDelivery(JsonObject.decode(utf8.decode(body)));
+      final said = _fromDelivery(JsonObject.decode(utf8.decode(body)));
       return said?.toProjection() ?? nothingSaid;
     } on FormatException {
       return nothingSaid;
@@ -128,20 +129,21 @@ final class GitHubSaid {
 
   /// The projection of a delivery that says nothing the translator reads.
   /// The relay records it all the same, since a 2xx means recorded.
-  static final nothingSaid = JsonObject.of({_version: 1});
+  static final nothingSaid = JsonObject.of({_version: _currentVersion});
 
-  /// Whether [json] is a projection, not a raw delivery recorded before
-  /// the relay projected.
-  static bool isProjection(JsonObject json) => json.has(_version);
-
-  /// The key that marks a projection, and its version.
+  /// The key that holds a projection's version.
   static const _version = 'github_said';
 
+  /// The version this writes and reads: 2, where an issue's or pull
+  /// request's title is kept apart from its body.
+  static const _currentVersion = 2;
+
   /// The projection [json] as something said, or null when it says
-  /// nothing. Throws [FormatException] when it isn't a version-1 projection.
+  /// nothing. Throws [FormatException] when it isn't a projection of
+  /// [_currentVersion].
   static GitHubSaid? fromProjection(JsonObject json) {
-    if (json.integer(_version) != 1) {
-      throw const FormatException('not a version-1 github_said projection');
+    if (json.integer(_version) != _currentVersion) {
+      throw const FormatException('not a version-2 github_said projection');
     }
     final wire = json.stringOrNull('event');
     if (wire == null) return null;
@@ -160,10 +162,26 @@ final class GitHubSaid {
       ),
       number: json.integer('number'),
       author: _userId(json.integer('author')),
-      text: json.string('text'),
+      title: _titleOrNull(event, json.stringOrNull('title')),
+      body: json.string('body'),
       kind: kind,
     );
   }
+
+  /// [title] when [event] has one, as an issue or pull request does;
+  /// null for a comment. Throws [FormatException] when the two disagree.
+  static String? _titleOrNull(GitHubSaidEvent event, String? title) =>
+      switch ((event, title)) {
+        (GitHubSaidEvent.issueCommentCreated, null) => null,
+        (
+          GitHubSaidEvent.issuesOpened || GitHubSaidEvent.pullRequestOpened,
+          final String title,
+        ) =>
+          title,
+        _ => throw const FormatException(
+          'a title belongs to an issue or pull request, and only to one',
+        ),
+      };
 
   /// The raw delivery [json] as something said, or null when it is some
   /// other event. Throws [FormatException] when it has the shape of one but
@@ -172,7 +190,7 @@ final class GitHubSaid {
   /// `X-GitHub-Event` sits outside the HMAC, so an event is told by the
   /// signed body's shape: an `action`, and which of `comment`, `issue` and
   /// `pull_request` it carries.
-  static GitHubSaid? fromDelivery(JsonObject json) {
+  static GitHubSaid? _fromDelivery(JsonObject json) {
     final name = json.stringOrNull('action');
     final action = name == null ? null : _Action.parse(name);
     final repo = json.objectOrNull('repository');
@@ -195,7 +213,8 @@ final class GitHubSaid {
           apiRepository: apiRepository,
           number: issue.integer('number'),
           author: _author(comment),
-          text: comment.stringOrNull('body') ?? '',
+          title: null,
+          body: comment.stringOrNull('body') ?? '',
           kind: kind,
         );
       case (_Action.opened, null, final issue?, null, false):
@@ -226,8 +245,6 @@ final class GitHubSaid {
     ConversationKind kind,
     JsonObject opened,
   ) {
-    final body = opened.stringOrNull('body') ?? '';
-    final title = opened.string('title');
     return GitHubSaid._(
       event: event,
       id: opened.integer('id'),
@@ -235,7 +252,8 @@ final class GitHubSaid {
       apiRepository: apiRepository,
       number: opened.integer('number'),
       author: _author(opened),
-      text: body.isEmpty ? title : '$title\n\n$body',
+      title: opened.string('title'),
+      body: opened.stringOrNull('body') ?? '',
       kind: kind,
     );
   }
@@ -284,14 +302,15 @@ final class GitHubSaid {
 
   /// This as the relay records it.
   JsonObject toProjection() => JsonObject.of({
-    _version: 1,
+    _version: _currentVersion,
     'event': event.wire,
     'id': id,
     'repository': repository.value,
     'repository_url': apiRepository.toString(),
     'number': number,
     'author': author.value,
-    'text': text,
+    'title': ?title,
+    'body': body,
     'kind': kind.wire,
   });
 
@@ -311,8 +330,20 @@ final class GitHubSaid {
 
   final GitHubUserId author;
 
-  /// A comment's body, or an issue's or pull request's title and body.
-  final String text;
+  /// An issue's or pull request's title, read as plain text; null for a
+  /// comment, which has none.
+  final String? title;
+
+  /// A comment's, issue's or pull request's body, GitHub-flavoured
+  /// Markdown, empty when it has none.
+  final String body;
+
+  /// The message as the agent reads it: the title, if any, then the body.
+  String get text => switch (title) {
+    null => body,
+    final title when body.isEmpty => title,
+    final title => '$title\n\n$body',
+  };
 
   /// Who may read the thread, from the repository's visibility.
   final ConversationKind kind;

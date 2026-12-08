@@ -36,10 +36,6 @@ RelayedEvent recorded(Map<String, Object?> delivery) => recordedBytes(
   ),
 );
 
-/// [delivery] as the relay recorded it before it projected: the raw body.
-RelayedEvent recordedRaw(Map<String, Object?> delivery) =>
-    recordedBytes(utf8.encode(jsonEncode(delivery)));
-
 TranslatedEvent translate(Map<String, Object?> delivery) {
   final (state, event) = translator.step(translator.start, recorded(delivery));
   expect(state, isNull);
@@ -472,32 +468,73 @@ void main() {
     expect(GitHubUserId.parse(-1), isNull);
   });
 
-  group('an entry recorded raw, before the relay projected', () {
-    final deliveries = {
-      'a comment': issueComment(),
-      'a comment on a pull request': issueComment(onPullRequest: true),
-      'a comment that mentions the agent': issueComment(
-        body: 'Over to you, @intersyntactic-agent',
-      ),
-      "the agent's own comment": issueComment(by: agent.value),
-      'an edited comment': issueComment(action: 'edited'),
-      'a new issue': opened('issue'),
-      'a new pull request with no body': opened('pull_request', body: null),
-      'a push': {'ref': 'refs/heads/main', 'repository': repository()},
-    };
-    for (final MapEntry(key: name, value: delivery) in deliveries.entries) {
-      test('$name translates as its projection does', () {
-        final (_, raw) = translator.step(null, recordedRaw(delivery));
-        expect(describe(raw), describe(translate(delivery)));
-      });
-    }
+  group('reads only a projection of the version it writes', () {
+    final projection = GitHubSaid.projectionOf(
+      utf8.encode(jsonEncode(issueComment())),
+    );
+    TranslatedEvent translateAs(Object? version) => translator
+        .step(
+          null,
+          recordedBytes(
+            utf8.encode(jsonEncode({...projection, 'github_said': version})),
+          ),
+        )
+        .$2;
+
+    test('the version it writes is said', () {
+      expect(translateAs(2), isA<MessageSaid>());
+    });
+
+    test('an earlier or later version is nothing to admit', () {
+      expect(translateAs(1), isA<NothingToAdmit>());
+      expect(translateAs(3), isA<NothingToAdmit>());
+    });
+
+    test('a raw delivery is nothing to admit', () {
+      expect(
+        translator
+            .step(null, recordedBytes(utf8.encode(jsonEncode(issueComment()))))
+            .$2,
+        isA<NothingToAdmit>(),
+      );
+    });
   });
 
-  test('a projection of a later version is nothing to admit', () {
-    final later = utf8.encode(jsonEncode({'github_said': 2, 'event': 'x'}));
-    expect(
-      translator.step(null, recordedBytes(later)).$2,
-      isA<NothingToAdmit>(),
-    );
+  group("an issue's title is read apart from its body", () {
+    MessageSaid openedWith(String title, String body) => translate({
+      ...opened('issue'),
+      'issue': {
+        ...(opened('issue')['issue']! as Map<String, Object?>),
+        'title': title,
+        'body': body,
+      }, // cast-ok: built by opened()
+    }) as MessageSaid;
+    const mentions = WhetherForTheAgent.mentionsTheAgent;
+    const neither = WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
+
+    test("a title's Markdown can't hide a mention in the body", () {
+      expect(
+        openedWith('```', '@intersyntactic-agent look').forTheAgent,
+        mentions,
+      );
+      expect(
+        openedWith('<!--', '@intersyntactic-agent look').forTheAgent,
+        mentions,
+      );
+    });
+
+    test('a title is plain text, so a quote mark in it hides nothing', () {
+      expect(openedWith('> @intersyntactic-agent', 'x').forTheAgent, mentions);
+      expect(openedWith('`@intersyntactic-agent`', '').forTheAgent, mentions);
+    });
+
+    test('a body is still Markdown', () {
+      expect(openedWith('t', '`@intersyntactic-agent`').forTheAgent, neither);
+    });
+
+    test('the message is the title, then the body', () {
+      expect(openedWith('t', 'b').node.text, 't\n\nb');
+      expect(openedWith('t', '').node.text, 't');
+    });
   });
 }

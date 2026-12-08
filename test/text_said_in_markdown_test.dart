@@ -115,7 +115,8 @@ void main() {
       'tag names': _filled('<a '),
       'fences': _filled('```\n'),
       'list markers per line': _filled('- - - - - - - - - - x\n'),
-      'references': '${List.generate(3000, (i) => '[r$i]: /u').join('\n')}\n'
+      'references':
+          '${List.generate(3000, (i) => '[r$i]: /u').join('\n')}\n'
           '${List.generate(3000, (i) => '[r$i]').join()}@slug',
       'reference labels': '[r]: /u\n\n${'[a][' * 16000}@slug',
     };
