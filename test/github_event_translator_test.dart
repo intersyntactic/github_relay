@@ -36,11 +36,18 @@ RelayedEvent recorded(Map<String, Object?> delivery) => recordedBytes(
   ),
 );
 
-TranslatedEvent translate(Map<String, Object?> delivery) {
-  final (state, event) = translator.step(translator.start, recorded(delivery));
-  expect(state, isNull);
-  return event;
-}
+TranslatedEvent translate(Map<String, Object?> delivery) =>
+    translatedEvent(translator.step(translator.start, recorded(delivery)));
+
+/// The event [step] translated, failing the test unless it translated one.
+TranslatedEvent translatedEvent(StepTaken<Null> step) => switch (step) {
+  EventTranslated(:final event) => event,
+  final other => fail('not translated: ${other.runtimeType}'),
+};
+
+/// [bytes], as the relay records them, stepped.
+StepTaken<Null> stepBytes(List<int> bytes) =>
+    translator.step(null, recordedBytes(bytes));
 
 /// What a translated event says, for comparing two that should agree.
 String describe(TranslatedEvent event) => switch (event) {
@@ -295,15 +302,12 @@ void main() {
     );
   });
 
-  test('a body it cannot read is nothing to admit, never a throw', () {
-    expect(
-      translator.step(null, recordedBytes(utf8.encode('not json'))).$2,
-      isA<NothingToAdmit>(),
-    );
-    expect(
-      translator.step(null, recordedBytes([0xff, 0xfe])).$2,
-      isA<NothingToAdmit>(),
-    );
+  test('recorded bytes that are not a projection are unreadable', () {
+    expect(stepBytes(utf8.encode('not json')), isA<EventUnreadable<Null>>());
+    expect(stepBytes([0xff, 0xfe]), isA<EventUnreadable<Null>>());
+  });
+
+  test('a delivery the relay cannot read is nothing to admit', () {
     final noUser = issueComment();
     (noUser['comment']! as Map<String, Object?>).remove(
       'user',
@@ -504,80 +508,58 @@ void main() {
     final projection = GitHubSaid.projectionOf(
       utf8.encode(jsonEncode(issueComment())),
     );
-    TranslatedEvent translateAs(Object? version) => translator
-        .step(
-          null,
-          recordedBytes(
-            utf8.encode(jsonEncode({...projection, 'github_said': version})),
-          ),
-        )
-        .$2;
+    StepTaken<Null> stepWith(Map<String, Object?> changes) =>
+        stepBytes(utf8.encode(jsonEncode({...projection, ...changes})));
 
     test('the version it writes is said', () {
-      expect(translateAs(2), isA<MessageSaid>());
+      expect(translatedEvent(stepWith({'github_said': 2})), isA<MessageSaid>());
     });
 
-    test('an earlier or later version stops the fold, never decided as '
-        'nothing', () {
-      for (final version in [1, 3]) {
+    test('a later version leaves the translator behind its relay', () {
+      for (final version in [3, 1 << 40]) {
         expect(
-          () => translateAs(version),
-          throwsA(
-            isA<ProjectionVersionNotRead>()
-                .having((e) => e.version, 'version', version)
-                .having((e) => e.versionRead, 'versionRead', 2),
-          ),
+          stepWith({'github_said': version}),
+          isA<TranslatorBehindRelay<Null>>()
+              .having((s) => s.readsVersion, 'readsVersion', 2)
+              .having((s) => s.eventVersion, 'eventVersion', version),
         );
       }
     });
 
-    test('an event or kind this build does not know stops the fold, never '
-        'decided as nothing', () {
+    test('an earlier, missing or non-integer version is unreadable', () {
+      for (final version in [1, 0, -3, '2', 2.5, null]) {
+        expect(
+          stepWith({'github_said': version}),
+          isA<EventUnreadable<Null>>(),
+          reason: '$version',
+        );
+      }
+    });
+
+    test('an event or kind this version does not record is unreadable', () {
       for (final (field, wire) in [
         ('event', 'discussion.created'),
         ('kind', 'a-kind-from-a-newer-vocabulary'),
       ]) {
         expect(
-          () => translator.step(
-            null,
-            recordedBytes(
-              utf8.encode(jsonEncode({...projection, field: wire})),
-            ),
-          ),
-          throwsA(
-            isA<ProjectionCaseNotRead>().having((e) => e.wire, 'wire', wire),
-          ),
+          stepWith({field: wire}),
+          isA<EventUnreadable<Null>>(),
           reason: field,
         );
       }
     });
 
-    test('a repository address with no host is nothing to admit, never a '
-        'throw', () {
+    test('a repository address with no host is unreadable', () {
       expect(
-        translator
-            .step(
-              null,
-              recordedBytes(
-                utf8.encode(
-                  jsonEncode({
-                    ...projection,
-                    'repository_url': 'https:///repos/enspyrco/intersyntactic',
-                  }),
-                ),
-              ),
-            )
-            .$2,
-        isA<NothingToAdmit>(),
+        stepWith({'repository_url': 'https:///repos/enspyrco/intersyntactic'}),
+        isA<EventUnreadable<Null>>(),
       );
     });
 
-    test('a raw delivery is nothing to admit', () {
+    test('a raw delivery, as a 0.16.x relay records, is unreadable', () {
       expect(
-        translator
-            .step(null, recordedBytes(utf8.encode(jsonEncode(issueComment()))))
-            .$2,
-        isA<NothingToAdmit>(),
+        stepBytes(utf8.encode(jsonEncode(issueComment()))),
+        isA<EventUnreadable<Null>>(),
       );
     });
   });

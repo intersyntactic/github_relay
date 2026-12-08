@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
@@ -10,7 +7,14 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, PathPrefix;
 
 import 'github_delivery_check.dart' show githubEventSource;
-import 'github_said.dart' show GitHubSaid, GitHubUserId;
+import 'github_said.dart'
+    show
+        GitHubSaid,
+        GitHubUserId,
+        ProjectionOfNewerVersion,
+        ProjectionOfNothingSaid,
+        ProjectionOfSomethingSaid,
+        ProjectionUnreadable;
 import 'text_said_in_markdown.dart' show textSaidIn;
 
 /// A GitHub App's slug, the name its bot is mentioned by: `@<slug>`, its bot
@@ -100,15 +104,17 @@ final class GitHubAppSlug {
 ///   webhook too, and each said event may start a turn, so admitting them
 ///   would have the agent answer itself without end;
 /// - an edit or a delete, until a module can say what a message became;
-/// - review comments, reviews, pushes and every other event;
-/// - a body this can't read.
+/// - review comments, reviews, pushes and every other event.
 ///
 /// It keeps no state: every delivery names its repository, thread, author
 /// and text, so `step` reads each one alone.
 ///
 /// The relay records a [GitHubSaid] projection of each delivery, not its
 /// body, and this reads only that projection, of the one version it
-/// writes.
+/// writes. A newer version is [TranslatorBehindRelay], so the docking
+/// station waits for a translator that reads it; anything else it can't
+/// read (an older version, a raw body, a malformed projection) is
+/// [EventUnreadable].
 ///
 /// Addresses: `github:<owner>/<repo>#<number>` for a thread, inside
 /// `github:<owner>/<repo>`, the mission. Replies go under the thread's
@@ -145,23 +151,25 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   Null get start => null;
 
   @override
-  (Null, TranslatedEvent) step(Null state, RelayedEvent recorded) {
-    final GitHubSaid? said;
-    try {
-      said = GitHubSaid.fromProjection(
-        JsonObject.decode(utf8.decode(recorded.bytes)),
-      );
-    } on FormatException {
-      // A body no build reads. A projection another build wrote, of another
-      // version or naming an unknown case, throws ProjectionNotRead instead,
-      // which is let through: every translated event is a final decision,
-      // so nothing to admit would lose an event from a newer relay, while a
-      // stopped fold carries on once a translator that reads it is deployed.
-      return (null, const NothingToAdmit());
-    }
-    if (said == null || said.author == agent) {
-      return (null, const NothingToAdmit());
-    }
+  StepTaken<Null> step(Null state, RelayedEvent recorded) =>
+      switch (GitHubSaid.readProjection(recorded.bytes)) {
+        ProjectionOfSomethingSaid(:final said) => EventTranslated(
+          null,
+          _translated(said),
+        ),
+        ProjectionOfNothingSaid() => const EventTranslated(
+          null,
+          NothingToAdmit(),
+        ),
+        ProjectionOfNewerVersion(:final version) => TranslatorBehindRelay.of(
+          readsVersion: ProjectionOfNewerVersion.versionRead,
+          eventVersion: version,
+        )!,
+        ProjectionUnreadable() => const EventUnreadable(),
+      };
+
+  TranslatedEvent _translated(GitHubSaid said) {
+    if (said.author == agent) return const NothingToAdmit();
     final mentioned =
         agentSlug.isMentionedIn(said.body) ||
         switch (said.title) {
@@ -171,7 +179,7 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
     final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
         : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
-    return (null, _event(said, forTheAgent) ?? const NothingToAdmit());
+    return _event(said, forTheAgent) ?? const NothingToAdmit();
   }
 
   /// [said] as the docking station's event, or null when a part of it isn't

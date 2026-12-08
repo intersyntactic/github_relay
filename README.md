@@ -25,19 +25,19 @@ This package supplies:
   `{"github_said": 2}`, since a 2xx means recorded. On real deliveries
   that's about 6% of the bytes, and the payload's other fields, such as
   commit authors' email addresses, are never stored. The translator reads
-  only a projection of the version it writes. Any other version throws
-  `ProjectionVersionNotRead`, and an event or conversation kind it doesn't
-  know throws `ProjectionCaseNotRead` (both a `ProjectionNotRead`), which
-  stops the docking station's fold at that entry rather than deciding it
-  as nothing, since every decision is final. No published relay writes
-  another version (0.17.0 to 0.20.0, which wrote version 1, were never
-  published), so these fire only for a relay newer than its translator,
-  and the fold carries on once a translator that reads it is deployed. A
-  relay and a translator from either side of a change in what is recorded
-  don't share a logbook: a translator from before 0.21.0 takes a version-2
-  projection as nothing to admit, and 0.21.0 takes the raw body a 0.16.x
-  relay records as nothing to admit, both for good. See [Deploying a new
-  version](#deploying-a-new-version).
+  only a projection of the version it writes. A newer version is
+  `TranslatorBehindRelay`: whatever steps the translator stops there rather
+  than decide it, since every decision is final, and carries on once a
+  translator that reads it is deployed. Anything else it can't read (an
+  older version, a raw body, a projection whose fields don't have its
+  version's shape) is `EventUnreadable`, decided once and never admitted.
+  That includes an event or conversation kind it doesn't know at its own
+  version: the relay writes only the cases this package does, so adding
+  one is a new version. A relay and a translator from either side of a
+  change in what is recorded don't share a logbook: a translator from
+  before 0.21.0 takes a version-2 projection as nothing to admit, and
+  0.21.0 and later take the raw body a 0.16.x relay records as unreadable,
+  both for good. See [Deploying a new version](#deploying-a-new-version).
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
