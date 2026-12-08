@@ -142,43 +142,44 @@ enum _RepositoryVisibility {
       _RepositoryVisibility.values.asNameMap()[name];
 }
 
-/// A projection this build doesn't read because a different build wrote it:
-/// a relay ahead of its translator, or behind it. Not a [FormatException],
-/// so the translator lets it stop the fold rather than decide the event as
-/// nothing, and a translator that reads it carries the fold on once deployed.
-sealed class ProjectionNotRead implements Exception {
-  const ProjectionNotRead();
+/// What a recorded projection is to this build: something said, nothing
+/// said, a newer version only a newer translator reads, or bytes no
+/// version of this package reads.
+sealed class ProjectionRead {
+  const ProjectionRead();
 }
 
-/// A projection of a version this package doesn't read.
-final class ProjectionVersionNotRead extends ProjectionNotRead {
-  const ProjectionVersionNotRead._(this.version);
+/// A projection of something said.
+final class ProjectionOfSomethingSaid extends ProjectionRead {
+  const ProjectionOfSomethingSaid._(this.said);
+
+  final GitHubSaid said;
+}
+
+/// A projection of a delivery that says nothing the translator reads.
+final class ProjectionOfNothingSaid extends ProjectionRead {
+  const ProjectionOfNothingSaid._();
+}
+
+/// A projection of a version newer than this package reads, written by a
+/// relay ahead of its translator.
+final class ProjectionOfNewerVersion extends ProjectionRead {
+  const ProjectionOfNewerVersion._(this.version);
 
   /// The version the projection names.
   final int version;
 
   /// The version this package reads.
-  int get versionRead => GitHubSaid._currentVersion;
-
-  @override
-  String toString() =>
-      'ProjectionVersionNotRead: a github_said projection of version '
-      '$version; this reads version $versionRead';
+  static int get versionRead => GitHubSaid._currentVersion;
 }
 
-/// A projection of the version this package reads that names an event or a
-/// conversation kind this build doesn't know, as a relay built on a newer
-/// package or vocabulary writes.
-final class ProjectionCaseNotRead extends ProjectionNotRead {
-  const ProjectionCaseNotRead._(this.wire);
-
-  /// The case as the projection names it.
-  final String wire;
-
-  @override
-  String toString() =>
-      'ProjectionCaseNotRead: a github_said projection names $wire, '
-      'a case this build does not read';
+/// Bytes no version of this package reads: not a projection, one of an
+/// older version, or one of this version whose fields don't have its shape.
+/// Every event and kind a projection names is one this package's relay
+/// writes, and writing a new one is a new version, so an unknown case at
+/// this version is malformed too.
+final class ProjectionUnreadable extends ProjectionRead {
+  const ProjectionUnreadable._();
 }
 
 /// A new issue, pull request or comment: what the translator reads from a
@@ -219,24 +220,41 @@ final class GitHubSaid {
   /// request's title is kept apart from its body.
   static const _currentVersion = 2;
 
-  /// The projection [json] as something said, or null when it says
-  /// nothing. Throws [ProjectionVersionNotRead] when it names a version
-  /// other than [_currentVersion], [ProjectionCaseNotRead] when it names an
-  /// event or kind this build doesn't know, and [FormatException] when it
-  /// names no version or a field doesn't have the shape its version promises.
-  static GitHubSaid? fromProjection(JsonObject json) {
-    final version = json.integer(_version);
-    if (version != _currentVersion) {
-      throw ProjectionVersionNotRead._(version);
+  /// The bytes the relay recorded, [recorded], read as a projection.
+  static ProjectionRead readProjection(Uint8List recorded) {
+    final JsonObject json;
+    final int version;
+    try {
+      json = JsonObject.decode(utf8.decode(recorded));
+      version = json.integer(_version);
+    } on FormatException {
+      return const ProjectionUnreadable._();
     }
+    if (version > _currentVersion) return ProjectionOfNewerVersion._(version);
+    if (version < _currentVersion) return const ProjectionUnreadable._();
+    try {
+      return switch (_fromProjection(json)) {
+        final said? => ProjectionOfSomethingSaid._(said),
+        null => const ProjectionOfNothingSaid._(),
+      };
+    } on FormatException {
+      return const ProjectionUnreadable._();
+    }
+  }
+
+  /// The projection [json], of [_currentVersion], as something said, or
+  /// null when it says nothing. Throws [FormatException] when a field
+  /// doesn't have the shape this version promises, an unknown event or kind
+  /// included.
+  static GitHubSaid? _fromProjection(JsonObject json) {
     final wire = json.stringOrNull('event');
     if (wire == null) return null;
     final event =
-        GitHubSaidEvent.parse(wire) ?? (throw ProjectionCaseNotRead._(wire));
-    final kindWire = json.string('kind');
+        GitHubSaidEvent.parse(wire) ??
+        (throw const FormatException('not an event this version records'));
     final kind =
-        ConversationKind.parse(kindWire) ??
-        (throw ProjectionCaseNotRead._(kindWire));
+        ConversationKind.parse(json.string('kind')) ??
+        (throw const FormatException('not a kind this version records'));
     return GitHubSaid._(
       event: event,
       id: json.integer('id'),

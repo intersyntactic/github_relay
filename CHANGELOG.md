@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.22.0
+
+- **Breaking:** now requires is_docking_station_api `^0.26.0`,
+  is_conversation_vocabulary `^0.9.0` and, for tests, is_content_id
+  `^0.2.1`. The relay is unchanged; the translator is for a docking
+  station or module program built on is_docking_station_api 0.26.0.
+- `GitHubEventTranslator.step` returns a `StepTaken` and never throws. A
+  projection of a newer version is `TranslatorBehindRelay`, so the docking
+  station waits for a translator that reads it. An older version, a raw
+  body, bytes that aren't JSON, and a projection whose fields don't have
+  its version's shape are `EventUnreadable`, where they were nothing to
+  admit or a throw. Whatever steps a translator steps every event again
+  each time it starts, so one that threw on an older version would never
+  start again.
+- `GitHubSaid.fromProjection` and the `ProjectionNotRead` exceptions are
+  gone. `GitHubSaid.readProjection` reads the recorded bytes into a
+  `ProjectionRead`: something said, nothing said, a newer version, or
+  unreadable.
+
 ## 0.21.0
 
 - **Breaking:** now requires checked_json `^0.6.0`, is_relay `^0.20.0`,
