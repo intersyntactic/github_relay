@@ -29,13 +29,15 @@ This package supplies:
   `ProjectionVersionNotRead`, and an event or conversation kind it doesn't
   know throws `ProjectionCaseNotRead` (both a `ProjectionNotRead`), which
   stops the docking station's fold at that entry rather than deciding it
-  as nothing, since every decision is final. A deploy starts a fresh
-  logbook, and no published relay writes another version (0.17.0 to
-  0.20.0, which wrote version 1, were never published), so these fire only
-  for a relay newer than its translator, and the fold carries on once a
-  translator that reads it is deployed. A translator from before 0.21.0
-  doesn't throw: it takes a version-2 projection as nothing to admit, for
-  good, so deploy the translator before the relay.
+  as nothing, since every decision is final. No published relay writes
+  another version (0.17.0 to 0.20.0, which wrote version 1, were never
+  published), so these fire only for a relay newer than its translator,
+  and the fold carries on once a translator that reads it is deployed. A
+  relay and a translator from either side of a change in what is recorded
+  can't share a logbook: a translator from before 0.21.0 takes a version-2
+  projection as nothing to admit, and 0.21.0 takes the raw body a 0.16.x
+  relay records as nothing to admit, both for good. See [Deploying a new
+  version](#deploying-a-new-version).
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
@@ -96,6 +98,22 @@ configuration aborts with exit 78 rather than serve an endpoint that waves
 everyone in. That includes an empty `GITHUB_WEBHOOK_SECRET`:
 `GitHubWebhookSecret.parse` refuses it, since an empty key would sign
 whatever a guesser chose.
+
+### Deploying a new version
+
+The logbook keeps running across a deploy: intersyntactic/infra swaps a
+source's translator onto the live logbook. Every translated event is a
+final decision, so a swap must leave the new translator no event the old
+relay recorded that is still undecided:
+
+1. Stop the old relay. GitHub then marks each delivery failed, rather than
+   the relay recording it.
+2. Wait until the docking station has decided every event after its start
+   entry. Events it has already decided are safe: each time it starts it
+   translates them again, but it keeps the decision it recorded.
+3. Deploy the new translator, then start the new relay.
+4. List the deliveries that failed between steps 1 and 3 and redeliver
+   them by hand, rather than wait for the sweep.
 
 The relay's limits, and why:
 
