@@ -39,8 +39,8 @@ final class GitHubUserId {
 }
 
 /// A repository's `<owner>/<repo>`, as GitHub spells it in `full_name`:
-/// an owner of letters, digits and hyphens, and a name of letters, digits,
-/// `.`, `_` and `-`.
+/// an owner of up to 39 letters, digits and hyphens, and a name of up to
+/// 100 letters, digits, `.`, `_` and `-`, GitHub's own limits.
 final class GitHubRepository {
   const GitHubRepository._(this.value);
 
@@ -50,7 +50,9 @@ final class GitHubRepository {
   static GitHubRepository? parse(String s) =>
       _form.hasMatch(s) ? GitHubRepository._(s) : null;
 
-  static final _form = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$');
+  static final _form = RegExp(
+    r'^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$',
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -423,12 +425,15 @@ final class GitHubSaid {
   final ConversationKind kind;
 
   /// GitHub's own id for what happened, so a redelivery has the same key
-  /// even if its bytes differ. Never null: an event key is any text without
-  /// whitespace, and this is an event's wire name and a number.
+  /// even if its bytes differ. Never null: an event key is 1 to 600
+  /// printable ASCII characters, and this is an event's wire name, a colon
+  /// and a number, under 50.
   EventKey get key => EventKey.parse('${event.wire}:$id')!;
 
-  /// The message's place on GitHub. Never null, for the same reason as
-  /// [key]: a [GitHubRepository] holds no whitespace.
+  /// The message's place on GitHub. Never null: a source message id is 1 to
+  /// 512 printable ASCII characters other than space, and a
+  /// [GitHubRepository] is at most 140 of them, so with its path and a
+  /// number this is under 200.
   SourceMessageId get source => SourceMessageId.parse(switch (event) {
     GitHubSaidEvent.issueCommentCreated => '$repository/issues/comments/$id',
     GitHubSaidEvent.issuesOpened ||

@@ -2,6 +2,18 @@
 
 ## 0.21.0
 
+- **Breaking:** now requires checked_json `^0.6.0`, is_relay `^0.20.0`,
+  is_docking_station_api `^0.24.0`, is_conversation_vocabulary `^0.8.0`,
+  is_web_address_vocabulary `^0.3.0`, is_relayed_event_vocabulary
+  `^0.6.0` and is_shapes `^0.8.0`. is_relay's library is unchanged since
+  0.16.0. checked_json 0.6.0 also refuses a number too large for a double
+  and a fraction whose nearest double is whole, so a delivery holding one
+  is recorded as nothing said; its refusals no longer quote the sender.
+- `GitHubRepository` holds GitHub's limits, an owner of up to 39
+  characters and a name of up to 100. A longer one passed before, and
+  past is_conversation_vocabulary 0.8.0's 512-character source message id
+  the translator threw on it; it is now nothing to admit.
+
 - **Breaking:** the projection is version 2. An issue's or pull request's
   title is its own field, apart from the body, so a title such as three
   backticks or `<!--` can no longer hide a mention in the body. The body
