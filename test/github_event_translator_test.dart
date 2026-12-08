@@ -400,6 +400,7 @@ void main() {
       expect(forTheAgent('mail me@intersyntactic-agent.io'), neither);
       expect(forTheAgent('@intersyntactic-agent-two please'), neither);
       expect(forTheAgent('see enspyrco/@intersyntactic-agent'), neither);
+      expect(forTheAgent('_@intersyntactic-agent_ please'), neither);
     });
 
     test('a mention shown in code or quoted is not said', () {

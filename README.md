@@ -37,7 +37,8 @@ This package supplies:
   on, never replayed from older entries.
 - **Mentions**: `@<slug>` or `@<slug>[bot]`, as a whole word, in a title
   read as plain text, or in a body outside what this rule hides: HTML
-  comments, fenced code, lines whose first character is `>`, indented
+  comments, fenced code, lines whose first character, past spaces and list
+  markers, is `>`, indented
   code and code spans. Link text and inline HTML count. The rule is a
   contract, not a renderer: where GitHub would show something
   differently, the rule decides. Its work is linear in the body's length,

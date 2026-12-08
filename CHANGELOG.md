@@ -17,7 +17,8 @@
   code, lines whose first character past spaces and list markers is `>`,
   indented code, and code spans. Everything else counts, so link text,
   `<code>`, `<pre>` and a line after a quote with no `>` of its own now
-  mention, where 0.19.1 did not. A fence opens however far it is
+  mention, where 0.19.1 did not. A `_` next to the name makes it part of
+  another word, so `_@slug_` doesn't mention, while `**@slug**` does. A fence opens however far it is
   indented, and a list item's text indented four or more columns after a
   blank line is indented code, so it no longer mentions. The rule's work is linear in the
   comment's length; 0.19.1's `package:markdown` and `package:html`
