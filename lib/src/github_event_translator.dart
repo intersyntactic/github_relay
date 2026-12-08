@@ -154,8 +154,8 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
       // A body no version reads. A projection of another version throws
       // ProjectionVersionNotRead instead, which is let through: every
       // translated event is a final decision, so nothing to admit would
-      // lose an event a caught-up translator can read, while a stopped fold
-      // carries on from it once one is deployed.
+      // lose an event from a newer relay, while a stopped fold carries on
+      // from it once a translator that reads that version is deployed.
       return (null, const NothingToAdmit());
     }
     if (said == null || said.author == agent) {

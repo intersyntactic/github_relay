@@ -28,8 +28,10 @@ This package supplies:
   only a projection of the version it writes. Any other version throws
   `ProjectionVersionNotRead`, which stops the docking station's fold at
   that entry rather than deciding it as nothing, since every decision is
-  final. A deploy starts a fresh logbook, so it fires only when a relay is
-  newer than its translator.
+  final. A deploy starts a fresh logbook, and no published relay writes
+  another version (0.17.0 to 0.20.0, which wrote version 1, were never
+  published), so it fires only for a relay newer than its translator, and
+  the fold carries on once a translator that reads it is deployed.
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
