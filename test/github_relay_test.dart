@@ -278,13 +278,12 @@ void main() {
       expect(logbook.requests, isEmpty);
     });
 
-    test('answers 503 when the logbook refuses, so it can be swept', () async {
+    test('answers 503 when the logbook refuses', () async {
       logbook.answer = FakeAnswer.refusedKind;
       final status = await post(issueOpened, {
         'X-Hub-Signature-256': signatureOf(issueOpened),
       });
       expect(status, 503);
-      expect(AttemptOutcome.of(status), AttemptOutcome.worthAnotherTry);
     });
   });
 }

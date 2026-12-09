@@ -1,7 +1,6 @@
 /// GitHub never redelivers a failed webhook by itself, so this does: it
 /// lists each hook's recent deliveries and asks GitHub to redeliver every
-/// one whose attempts all failed and whose last answer asked for another
-/// try.
+/// one whose attempts all failed, backing off as its failures mount.
 ///
 /// The translator keys an event by GitHub's own id for what happened, so a
 /// redelivery is decided once even if its bytes differ, and redelivering
@@ -16,7 +15,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_relay/is_relay.dart' show RefusalStatus;
 
 /// A webhook whose deliveries are swept: a repository's or an
 /// organisation's.
@@ -69,43 +67,6 @@ final class OrganisationHook extends GitHubHook {
   String toString() => '$org:$id';
 }
 
-/// What one attempt's answer says about trying again.
-enum AttemptOutcome {
-  /// A 2xx: the relay recorded it.
-  delivered,
-
-  /// A refusal the relay marks [RefusalStatus.worthAnotherTry]; a status no
-  /// relay refuses with: no answer (GitHub's status 0), or one the proxy
-  /// gave itself, such as a 502; or a 401 or 404. The sweep redelivers only
-  /// what GitHub itself sent and signed, so a 401 says the relay's secret is
-  /// wrong and a 404 that its path or the proxy is, never the delivery.
-  /// Both clear when the config is fixed, however late, so they are tried
-  /// every pass until GitHub stops keeping the delivery.
-  worthAnotherTry,
-
-  /// A refusal the relay means as final for the delivery itself, such as
-  /// 413 for a body past the cap. Tried again sparingly all the same, since
-  /// the sweep sees only the number: see [attemptsToRedeliver].
-  refused;
-
-  static AttemptOutcome of(int status) => switch (status) {
-    >= 200 && < 300 => delivered,
-    _ => switch (RefusalStatus.ofCode(status)) {
-      null ||
-      RefusalStatus.unauthorized ||
-      RefusalStatus.notFound ||
-      RefusalStatus.requestTimeout ||
-      RefusalStatus.tooManyRequests ||
-      RefusalStatus.internalServerError ||
-      RefusalStatus.serviceUnavailable => worthAnotherTry,
-      RefusalStatus.badRequest ||
-      RefusalStatus.forbidden ||
-      RefusalStatus.methodNotAllowed ||
-      RefusalStatus.payloadTooLarge => refused,
-    },
-  };
-}
-
 /// One attempt at a delivery, as GitHub lists it. Attempts at one delivery
 /// share a [guid]; each has its own [id].
 final class HookDeliveryAttempt {
@@ -133,7 +94,9 @@ final class HookDeliveryAttempt {
   /// The HTTP status the relay answered, or 0 when it gave none.
   final int status;
 
-  AttemptOutcome get outcome => AttemptOutcome.of(status);
+  /// Whether the relay recorded it: a 2xx means recorded, and nothing else
+  /// does.
+  bool get delivered => status >= 200 && status < 300;
 }
 
 /// Lists a hook's delivery attempts, and asks GitHub to redeliver one.
@@ -148,45 +111,68 @@ abstract interface class ListsAndRedeliversHookDeliveries {
   Future<void> redeliver(GitHubHook hook, int attemptId);
 }
 
-/// For each delivery among [attempts] that none delivered, its latest
-/// attempt, when it is due again:
+/// How long after a failed delivery's latest attempt it is due again: [first]
+/// after one failed attempt, doubling with each one after, never more than
+/// [most].
 ///
-/// - after [AttemptOutcome.worthAnotherTry], on every pass;
-/// - after [AttemptOutcome.refused], only while the delivery has had fewer
-///   than [refusedAttempts] attempts, and only once its latest is at least
-///   [refusedSpacing] old at [now]. A delivery that really is bad, such as
-///   one past the body cap, stops after a few tries rather than one every
-///   pass for 71 hours.
+/// Every failure waits by the same rule, whatever its status. The status
+/// can't say whether the delivery or the relay is at fault: a 401 is a
+/// wrong secret, which a fix clears, unless GitHub signs a redelivery with
+/// the secret it had when it first sent it, when nothing does. Backing off
+/// costs a delivery that never clears a few dozen tries over GitHub's three
+/// days, and one that clears waits at most [most] after the fix.
+final class RedeliveryBackoff {
+  const RedeliveryBackoff({
+    this.first = const Duration(minutes: 5),
+    this.most = const Duration(hours: 2),
+  });
+
+  final Duration first;
+  final Duration most;
+
+  /// The wait after [failedAttempts] failed attempts, at least one.
+  Duration after(int failedAttempts) {
+    var wait = first;
+    for (var i = 1; i < failedAttempts && wait < most; i++) {
+      wait *= 2;
+    }
+    return wait < most ? wait : most;
+  }
+}
+
+/// For each delivery among [attempts] that none delivered, its latest
+/// attempt, once that is old enough at [now] by [backoff].
 ///
 /// Redelivering is safe however often: it only resends what GitHub itself
 /// sent, and the translator keys it by GitHub's id, not by its bytes.
 ///
-/// Oldest delivery first, by its first attempt: that one is nearest the
-/// end of the time GitHub will still redeliver it.
+/// Fewest attempts first, then oldest by its first attempt. A pass asks for
+/// only so many, so a new failure goes ahead of one that has failed many
+/// times and may never clear; among equals, the oldest is nearest the end
+/// of the time GitHub will still redeliver it.
 List<HookDeliveryAttempt> attemptsToRedeliver(
   Iterable<HookDeliveryAttempt> attempts, {
   required DateTime now,
-  int refusedAttempts = 3,
-  Duration refusedSpacing = const Duration(hours: 1),
+  RedeliveryBackoff backoff = const RedeliveryBackoff(),
 }) {
   final byGuid = <String, List<HookDeliveryAttempt>>{};
   for (final a in attempts) {
     (byGuid[a.guid] ??= []).add(a);
   }
-  bool due(List<HookDeliveryAttempt> tries, HookDeliveryAttempt last) =>
-      switch (last.outcome) {
-        AttemptOutcome.delivered => false,
-        AttemptOutcome.worthAnotherTry => true,
-        AttemptOutcome.refused =>
-          tries.length < refusedAttempts &&
-              now.difference(last.deliveredAt) >= refusedSpacing,
-      };
-  final dueNow = [
-    for (final tries in byGuid.values)
-      if (!tries.any((t) => t.outcome == AttemptOutcome.delivered))
-        if (_latest(tries) case final last when due(tries, last))
-          (first: _first(tries), last: last),
-  ]..sort((a, b) => a.first.compareTo(b.first));
+  final dueNow =
+      [
+        for (final tries in byGuid.values)
+          if (!tries.any((t) => t.delivered))
+            if (_latest(tries) case final last
+                when now.difference(last.deliveredAt) >=
+                    backoff.after(tries.length))
+              (tries: tries.length, first: _first(tries), last: last),
+      ]..sort(
+        (a, b) => switch (a.tries.compareTo(b.tries)) {
+          0 => a.first.compareTo(b.first),
+          final c => c,
+        },
+      );
   return [for (final d in dueNow) d.last];
 }
 
@@ -209,8 +195,7 @@ final class RedeliverySweep {
     required this.hooks,
     this.window = const Duration(hours: 71),
     this.maxPerSweep = 30,
-    this.refusedAttempts = 3,
-    this.refusedSpacing = const Duration(hours: 1),
+    this.backoff = const RedeliveryBackoff(),
     this._now = DateTime.now,
     this.log = _stderr,
   });
@@ -229,10 +214,9 @@ final class RedeliverySweep {
   /// others back.
   final int maxPerSweep;
 
-  /// How many attempts in all a refused delivery gets, and how long after
-  /// its latest attempt it is due again: see [attemptsToRedeliver].
-  final int refusedAttempts;
-  final Duration refusedSpacing;
+  /// How long a failed delivery waits before it is due again: see
+  /// [attemptsToRedeliver].
+  final RedeliveryBackoff backoff;
 
   /// One line per hook and per redelivery: ids and statuses, never content.
   final void Function(String line) log;
@@ -256,12 +240,7 @@ final class RedeliverySweep {
         log('sweep $hook: listing failed: $e');
         continue;
       }
-      final due = attemptsToRedeliver(
-        attempts,
-        now: now,
-        refusedAttempts: refusedAttempts,
-        refusedSpacing: refusedSpacing,
-      );
+      final due = attemptsToRedeliver(attempts, now: now, backoff: backoff);
       log(
         'sweep $hook: ${attempts.length} attempt(s), ${due.length} to redeliver',
       );

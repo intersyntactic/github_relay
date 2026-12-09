@@ -53,15 +53,14 @@ This package supplies:
   plain `@<slug>`, so the rule trades precision for cost, never access.
 - **`RedeliverySweep`**: GitHub never redelivers a failed webhook by
   itself. The sweep lists each hook's last 71 hours of attempts and asks
-  GitHub to redeliver each delivery that no attempt delivered: on every
-  pass after an answer that asked for another try (no answer, 408, 429,
-  5xx, or any status is_relay's `RefusalStatus` doesn't name) or after a
-  401 or 404, and sparingly after a 400, 403, 405 or 413 (three attempts
-  in all, an hour apart). The sweep resends only what GitHub
-  itself signed and sent to the hook's URL, so a 401 means the relay's
-  secret is wrong and a 404 that its path or the proxy is: config, not the
-  delivery, and fixed however late, so those are retried until GitHub
-  stops keeping the delivery. Redelivering is safe however often:
+  GitHub to redeliver each delivery that no attempt delivered, once its
+  latest attempt is old enough: 5 minutes after the first failure,
+  doubling with each one after, never more than 2 hours. Every status
+  waits by the same rule, because the number can't say whose fault it
+  is: a 401 means a wrong secret, which a fix clears, or a redelivery
+  GitHub still signs with an old one, which nothing does. A pass asks for
+  at most 30, fewest attempts first and then oldest, so a delivery that
+  keeps failing can't hold up a new one. Redelivering is safe however often:
   the translator keys an event by GitHub's id for what happened
   (`issue_comment.created:<comment id>`), so a redelivery is decided once
   even if its bytes differ.

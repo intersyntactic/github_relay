@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23.0
+
+- **Breaking:** the redelivery sweep no longer decides by status.
+  Every failed delivery is due again once its latest attempt is old
+  enough: 5 minutes after one failure, doubling with each one after, never
+  more than 2 hours (`RedeliveryBackoff`). It used to retry a 401, 404 or
+  5xx on every pass, oldest first, so 30 deliveries that kept failing with
+  401 filled every pass and held newer failures back for up to 71 hours.
+  A pass now takes the fewest attempts first, then the oldest.
+- `AttemptOutcome` is gone; `HookDeliveryAttempt.delivered` says whether
+  the relay recorded it. `RedeliverySweep` and `attemptsToRedeliver` take
+  a `backoff` in place of `refusedAttempts` and `refusedSpacing`.
+
 ## 0.22.0
 
 - **Breaking:** now requires is_docking_station_api `^0.26.0`,
