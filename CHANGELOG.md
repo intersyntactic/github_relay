@@ -2,6 +2,9 @@
 
 ## 0.23.0
 
+- **Breaking:** now requires is_docking_station_api `^0.27.0`. It drops
+  names this package never used; `StepTaken` and `TranslatesRelayedEvents`
+  are unchanged.
 - **Breaking:** the redelivery sweep no longer decides by status.
   Every failed delivery is due again once its latest attempt is old
   enough: 5 minutes after one failure, doubling with each one after, never
