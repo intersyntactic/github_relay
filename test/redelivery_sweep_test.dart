@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_relay/is_relay.dart' show RefusalStatus;
 import 'package:test/test.dart';
 
 final now = DateTime.utc(2026, 11, 24, 12);
@@ -94,53 +93,29 @@ void main() {
 
   group('what an answer says', () {
     test('a 2xx delivered it', () {
-      expect(AttemptOutcome.of(200), AttemptOutcome.delivered);
-      expect(AttemptOutcome.of(204), AttemptOutcome.delivered);
+      expect(attempt(1, 'a', 200).delivered, isTrue);
+      expect(attempt(1, 'a', 204).delivered, isTrue);
     });
 
-    test('no answer, 408, 429 and 5xx ask for another try', () {
-      for (final s in [0, 408, 429, 500, 502, 503, 504]) {
-        expect(
-          AttemptOutcome.of(s),
-          AttemptOutcome.worthAnotherTry,
-          reason: '$s',
-        );
+    test('nothing else did', () {
+      for (final s in [0, 199, 300, 301, 400, 401, 404, 413, 429, 503]) {
+        expect(attempt(1, 'a', s).delivered, isFalse, reason: '$s');
       }
     });
+  });
 
-    test('a refusal follows is_relay: final ones are refused', () {
-      for (final s in [400, 403, 405, 413]) {
-        expect(AttemptOutcome.of(s), AttemptOutcome.refused, reason: '$s');
-      }
-      for (final r in RefusalStatus.values) {
-        if (r == RefusalStatus.unauthorized || r == RefusalStatus.notFound) {
-          continue;
-        }
-        expect(
-          AttemptOutcome.of(r.code),
-          r.worthAnotherTry
-              ? AttemptOutcome.worthAnotherTry
-              : AttemptOutcome.refused,
-          reason: '${r.code}',
-        );
-      }
+  group('the backoff', () {
+    const backoff = RedeliveryBackoff();
+
+    test('doubles from 5 minutes, up to 2 hours', () {
+      expect(
+        [for (var n = 1; n <= 7; n++) backoff.after(n).inMinutes],
+        [5, 10, 20, 40, 80, 120, 120],
+      );
     });
 
-    test('a 401 or 404 asks for another try: our config, not the delivery', () {
-      // The sweep resends only what GitHub signed and sent to the hook's URL.
-      expect(AttemptOutcome.of(401), AttemptOutcome.worthAnotherTry);
-      expect(AttemptOutcome.of(404), AttemptOutcome.worthAnotherTry);
-    });
-
-    test('a status no relay refuses with asks for another try', () {
-      // The relay never sends these, so they say nothing about the delivery.
-      for (final s in [301, 402, 418, 421]) {
-        expect(
-          AttemptOutcome.of(s),
-          AttemptOutcome.worthAnotherTry,
-          reason: '$s',
-        );
-      }
+    test('stays at its most however many attempts failed', () {
+      expect(backoff.after(1000), const Duration(hours: 2));
     });
   });
 
@@ -151,77 +126,63 @@ void main() {
 
     test('a failed delivery, once, by its latest attempt', () {
       final due = redeliverable([
-        attempt(3, 'a', 503, ago: const Duration(minutes: 1)),
-        attempt(1, 'a', 0, ago: const Duration(minutes: 20)),
-        attempt(2, 'a', 503, ago: const Duration(minutes: 10)),
+        attempt(3, 'a', 503, ago: const Duration(minutes: 25)),
+        attempt(1, 'a', 0, ago: const Duration(minutes: 60)),
+        attempt(2, 'a', 503, ago: const Duration(minutes: 40)),
       ]);
       expect(due.map((a) => a.id), [3]);
     });
 
     test('none of a delivery that any attempt delivered', () {
       final due = redeliverable([
-        attempt(1, 'a', 503, ago: const Duration(minutes: 20)),
-        attempt(2, 'a', 200, ago: const Duration(minutes: 10)),
-        attempt(3, 'a', 503, ago: const Duration(minutes: 1)),
+        attempt(1, 'a', 503, ago: const Duration(hours: 3)),
+        attempt(2, 'a', 200, ago: const Duration(hours: 2)),
+        attempt(3, 'a', 503, ago: const Duration(hours: 1)),
       ]);
       expect(due, isEmpty);
     });
 
-    test('oldest delivery first, by its first attempt', () {
-      final due = redeliverable([
-        attempt(9, 'new', 503, ago: const Duration(minutes: 1)),
-        attempt(8, 'old', 503, ago: const Duration(minutes: 2)),
-        attempt(2, 'old', 503, ago: const Duration(hours: 60)),
-        attempt(5, 'mid', 0, ago: const Duration(hours: 5)),
-      ]);
-      expect(due.map((a) => a.guid), ['old', 'mid', 'new']);
+    test('every status waits by the same rule', () {
+      // The number can't say whether the delivery or the relay is at fault.
+      for (final s in [0, 400, 401, 403, 404, 405, 413, 418, 429, 503]) {
+        expect(
+          redeliverable([attempt(1, 'a', s, ago: const Duration(minutes: 4))]),
+          isEmpty,
+          reason: '$s',
+        );
+        expect(
+          redeliverable([attempt(1, 'a', s, ago: const Duration(minutes: 5))])
+              .map((a) => a.id),
+          [1],
+          reason: '$s',
+        );
+      }
     });
 
-    test('a refused one, once its latest attempt is an hour old', () {
-      expect(
-        redeliverable([attempt(1, 'a', 413, ago: const Duration(minutes: 59))]),
-        isEmpty,
-      );
-      expect(
-        redeliverable([
-          attempt(1, 'a', 503, ago: const Duration(hours: 3)),
-          attempt(2, 'a', 413, ago: const Duration(hours: 1)),
-        ]).map((a) => a.id),
-        [2],
-      );
-    });
-
-    test('a refused one, no more after three attempts in all', () {
-      expect(
-        redeliverable([
-          attempt(1, 'a', 403, ago: const Duration(hours: 5)),
-          attempt(2, 'a', 403, ago: const Duration(hours: 3)),
-          attempt(3, 'a', 403, ago: const Duration(hours: 1)),
-        ]),
-        isEmpty,
-      );
-    });
-
-    test('a refused one is tried again only on the latest answer', () {
-      // A 503 after a 413 is due every pass again, not capped.
-      expect(
-        redeliverable([
-          for (var i = 1; i <= 5; i++)
-            attempt(i, 'a', i == 1 ? 413 : 503, ago: Duration(minutes: 60 - i)),
-        ]).map((a) => a.id),
-        [5],
-      );
-    });
-
-    test('a 401 is due every pass, however many times it has failed', () {
+    test('a 401 that keeps failing is tried every 2 hours', () {
       // A secret fixed a day late still recovers what failed meanwhile.
+      List<HookDeliveryAttempt> failed20(Duration latestAgo) => [
+        for (var i = 1; i < 20; i++)
+          attempt(i, 'a', 401, ago: Duration(hours: 40 - 2 * i)),
+        attempt(20, 'a', 401, ago: latestAgo),
+      ];
+      expect(redeliverable(failed20(const Duration(minutes: 119))), isEmpty);
       expect(
-        redeliverable([
-          for (var i = 1; i <= 20; i++)
-            attempt(i, 'a', 401, ago: Duration(hours: 21 - i)),
-        ]).map((a) => a.id),
+        redeliverable(failed20(const Duration(hours: 2))).map((a) => a.id),
         [20],
       );
+    });
+
+    test('fewest attempts first, then oldest by its first attempt', () {
+      final due = redeliverable([
+        for (var i = 1; i <= 10; i++)
+          attempt(i, 'stuck', 401, ago: Duration(hours: 63 - 6 * i)),
+        attempt(20, 'two', 503, ago: const Duration(hours: 3)),
+        attempt(21, 'two', 503, ago: const Duration(hours: 1)),
+        attempt(30, 'new', 0, ago: const Duration(minutes: 10)),
+        attempt(31, 'old', 503, ago: const Duration(hours: 5)),
+      ]);
+      expect(due.map((a) => a.guid), ['old', 'new', 'two', 'stuck']);
     });
 
     test('each failed delivery on its own', () {
@@ -292,6 +253,25 @@ void main() {
       })..failRedelivery.addAll([1, 2, 3]);
       final result = await sweepOf(github, maxPerSweep: 2).sweep();
       expect(result, (redelivered: 2, failed: 3));
+    });
+
+    test('a new failure is not stuck behind a full pass of old ones', () async {
+      final github = _FakeGitHub({
+        '$hook': [
+          for (var g = 1; g <= 30; g++)
+            for (var i = 1; i <= 10; i++)
+              attempt(
+                g * 100 + i,
+                'stuck$g',
+                401,
+                ago: Duration(hours: 63 - 6 * i),
+              ),
+          attempt(1, 'new', 503),
+        ],
+      });
+      await sweepOf(github).sweep();
+      expect(github.redelivered, hasLength(30));
+      expect(github.redelivered.first, ('$hook', 1));
     });
 
     test('logs ids and statuses, never a token', () async {
